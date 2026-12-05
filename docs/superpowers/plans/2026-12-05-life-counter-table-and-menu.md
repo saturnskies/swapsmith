@@ -24,7 +24,7 @@ updated: 2026-12-05
 - Game menu: Undo · Who goes first · New game · Players · Leave game; Close = ✕ or tap outside.
 - Life presets: 20, 30, 40, 60, Custom.
 - Brightness: `SCRIM_ALPHA` 0.4 → ~0.2; glows about half; text stays ≥ 4.5:1 (`TEXT_SCRIM_TOTAL` contrast tests stay green).
-- Solo (1 player): portrait, life tile on the top half, panel on the bottom half with Poison and Commander damage (opponents 1–3 plus Partner); no new counter kinds; no tablet mode.
+- Solo (1 player): portrait, life tile on the top half, panel on the bottom half with Poison and Commander damage (opponents 1–5, each with an optional Partner counter; a 1-player game is one person's own counter at a real table, not playing alone); no new counter kinds; no tablet mode.
 - Storage: `swapsmith:life` stays version 1; new fields are optional (an older app ignores them). Never change the `swapsmith:v1` key or package id (CLAUDE.md, Android signing).
 - Commit per file with a specific message; run `npm run check` before each task's final commit; `tools/doc-index.sh` after touching docs.
 
@@ -34,7 +34,7 @@ updated: 2026-12-05
 - A 5-player game switched between the three layouts keeps every player's life, counters and seat numbers (only positions change).
 - Changing the player count in New game while on the Life tab changes the requested orientation (portrait ↔ landscape) in the same step.
 - A dead player in any new layout does not replay the death burst when layouts or seats change.
-- Solo commander damage: undo restores it, 21 from one source marks the solo player dead, reset clears it, and a restored backup with `cmdr` keys `1:0`–`3:1` on a 1-player game survives load.
+- Solo commander damage: undo restores it, 21 from one source marks the solo player dead, reset clears it, and a restored backup with `cmdr` keys `1:0`–`5:1` on a 1-player game survives load.
 - Reset life totals is still reachable and still offers Undo for 8 seconds after the menu shrinks.
 
 ---
@@ -139,11 +139,11 @@ updated: 2026-12-05
 - Test: `tests/unit/life.test.ts`, `tests/e2e/life-solo.spec.ts` (new)
 
 **Interfaces:**
-- Produces in `src/lib/life.ts`: `export const SOLO_OPPONENTS = [1, 2, 3] as const`; for a 1-player game `exists`, the sanitizer regexes and `warnings` accept commander damage `from` 1–3 (slot 0) and `from` 1 slot 1 (the "Partner" row), without needing those seats to exist; with 2+ players behavior is unchanged. `warnings` text for a virtual source is `Commander damage N from an opponent`.
-- `export function createSoloPanel(o: { game(): Game; change(t: Target, delta: number): void }): { el: HTMLElement; refresh(): void }` in `src/ui/soloPanel.ts`: rows `Poison`, `Opponent 1`, `Opponent 2`, `Opponent 3`, `Partner` (opponent 1's partner), each with − and + buttons (`aria-label` `Poison: lose 1`/`gain 1`, etc., values 0–99 through `applyChange`, so undo and the 21-damage lethal rule are the existing ones).
+- Produces in `src/lib/life.ts`: `export const SOLO_OPPONENTS = [1, 2, 3, 4, 5] as const`; for a 1-player game `exists`, the sanitizer regexes and `warnings` accept commander damage `from` 1–5 with slot 0 or 1 (slot 1 is that opponent's partner), without needing those seats to exist or a `partners` flag; with 2+ players behavior is unchanged. `warnings` text for a virtual source is `Commander damage N from an opponent`.
+- `export function createSoloPanel(o: { game(): Game; change(t: Target, delta: number): void }): { el: HTMLElement; refresh(): void }` in `src/ui/soloPanel.ts`: rows `Poison` and `Opponent 1`–`Opponent 5`, each with − and + buttons and a `Partner` button that reveals that opponent's partner counter (shown automatically when its value is above 0; reveal state is not saved); the panel scrolls inside its half if the rows do not fit; buttons (`aria-label` `Poison: lose 1`/`gain 1`, etc., values 0–99 through `applyChange`, so undo and the 21-damage lethal rule are the existing ones).
 - Layout: with `data-players='1'` the table is one tile on the top half (`flex: 0 0 50%`) and the panel fills the bottom half; the tile's `Counters` button is hidden for 1 player; the Menu button stays in the corner.
 
-- [ ] **Step 1: Write failing tests.** Unit: on a 1-player game `applyChange(g, 0, { kind: 'cmdr', from: 1, slot: 0 }, 5)` returns a game with that counter at 5 and `undo` restores 0; `from: 4` returns the same game, and `from: 1, slot: 1` succeeds on a 1-player game but returns the same game on a 2-player game whose seat 1 has no partner; 21 from opponent 2 makes `isDead(g, 0)` true; `resetGame` clears it; a saved 1-player game with `cmdr: { '1:0': 7, '3:0': 2 }` survives `loadLife`; the same keys on a 2-player game are dropped as today. E2E `life-solo.spec.ts`: New game with 1 player shows the tile in the top half (tile bottom ≤ viewport height/2 + tolerance) and the panel below; + on Poison and on Opponent 1 changes the values; 10 poison shows the death state; Menu → Undo reverts the last one; with 2 players the panel is absent.
+- [ ] **Step 1: Write failing tests.** Unit: on a 1-player game `applyChange(g, 0, { kind: 'cmdr', from: 1, slot: 0 }, 5)` returns a game with that counter at 5 and `undo` restores 0; `from: 6` returns the same game, and `from: 5, slot: 1` succeeds on a 1-player game but returns the same game on a 2-player game whose seat 1 has no partner; 21 from opponent 2 makes `isDead(g, 0)` true; `resetGame` clears it; a saved 1-player game with `cmdr: { '1:0': 7, '5:1': 2 }` survives `loadLife`; the same keys on a 2-player game are dropped as today. E2E `life-solo.spec.ts`: New game with 1 player shows the tile in the top half (tile bottom ≤ viewport height/2 + tolerance) and the panel below; + on Poison and on Opponent 5 changes the values; tapping Partner on Opponent 2 reveals a counter that changes; 10 poison shows the death state; Menu → Undo reverts the last one; with 2 players the panel is absent.
 - [ ] **Step 2: Run** `npx vitest run tests/unit/life.test.ts && npx playwright test tests/e2e/life-solo.spec.ts` — FAIL.
 - [ ] **Step 3: Implement** the signatures above.
 - [ ] **Step 4: Run** `npm run check` — PASS. Screenshot the solo screen at 360×720 and compare to the approved mockup.
@@ -164,4 +164,4 @@ updated: 2026-12-05
 ## Self-review notes
 
 - Spec coverage: status bar and orientation (Task 5), 4-player 2×2 and 5-player layouts (Tasks 2–3), 5-item menu (Task 4), 60 preset and brightness (Task 1), solo panel (Task 6), non-goals untouched.
-- Builder calls recorded here: solo "Partner" row is opponent 1's partner; the third 5-player layout seats player 4 (index 3) alone at the right edge (`side: [3]`, bottom `[0,4]`, so turn order stays clockwise); `TEXT_SCRIM_ALPHA` raised to 0.48 to keep today's text contrast with the lighter mask.
+- Builder calls recorded here: the 1-player panel has 5 opponents, each with a hidden-until-needed Partner counter, named "Opponent N" (renaming them is a later option); the third 5-player layout seats player 4 (index 3) alone at the right edge (`side: [3]`, bottom `[0,4]`, so turn order stays clockwise); `TEXT_SCRIM_ALPHA` raised to 0.48 to keep today's text contrast with the lighter mask.
