@@ -23,6 +23,7 @@ import {
   setArt,
   setColor,
   setFirst,
+  setLayout,
   swapSeats,
   swapSetupSeats,
   setName,
@@ -30,6 +31,7 @@ import {
   undo,
   warnings,
   type Defaults,
+  type FiveLayout,
   type Game,
   type Target,
 } from '../lib/life';
@@ -694,7 +696,7 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
       dlg.showModal();
     }
 
-    const { top, bottom } = seating(seats.length);
+    const { top } = seating(seats.length, store.game!.layout);
     const undoBtn = h('button', { type: 'button', class: 'button' }, 'Undo') as HTMLButtonElement;
     const refreshUndo = () => (undoBtn.disabled = store.game!.history.length === 0);
     undoBtn.addEventListener('click', () => {
@@ -1132,7 +1134,24 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
       menu.close();
       openSeatPicker({
         host: view,
-        layout: seating(seats.length),
+        layout: () => seating(seats.length, store.game!.layout),
+        five:
+          seats.length === 5
+            ? {
+                current: () => store.game!.layout ?? 'top2',
+                set: (layout: FiveLayout) => {
+                  if (me !== drawId || !store.game) return;
+                  const next = setLayout(store.game, layout);
+                  if (next === store.game) return;
+                  clearToast();
+                  store.game = next;
+                  store.setup = { ...store.setup, layout };
+                  persist();
+                  placeTiles(); // the tiles move, they are not redrawn: nobody dies again and the open dialog stays
+                  placeHub();
+                },
+              }
+            : undefined,
         players: () => store.game!.players.map((p) => ({ name: p.name, color: p.color, accent: p.accent, life: p.life })),
         onSwap: (a, b) => {
           if (me !== drawId || !store.game) return;
@@ -1167,8 +1186,27 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
       menu.showModal();
     });
 
+    const tiles = new Map(seats.map((s) => [s, tile(s, false)]));
+    const topRow = h('div', { class: 'table-row top' });
+    const bottomRow = h('div', { class: 'table-row bottom' });
+    const sideCol = h('div', { class: 'table-side' });
+    /** Puts every tile where the table's layout seats it: rows along the long edges, and one seat on a short side. */
+    const placeTiles = () => {
+      const seated = seating(seats.length, store.game!.layout);
+      const put = (row: HTMLElement, list: number[], turn: '0' | '180' | '-90') =>
+        row.replaceChildren(...list.map((s) => {
+          const el = tiles.get(s)!;
+          el.dataset.rotate = turn;
+          return el;
+        }));
+      put(topRow, seated.top, '180');
+      put(bottomRow, seated.bottom, '0');
+      put(sideCol, seated.side, '-90');
+    };
+    placeTiles();
+
     view.replaceChildren(
-      h('section', { class: 'table', 'data-layout': seats.length === 4 ? 'side' : 'stack', 'data-players': String(seats.length), 'aria-label': 'Life totals' }, top.length ? h('div', { class: 'table-row top' }, ...top.map((s) => tile(s, true))) : null, h('div', { class: 'table-row bottom' }, ...bottom.map((s) => tile(s, false))), open, toast, menu),
+      h('section', { class: 'table', 'data-players': String(seats.length), 'aria-label': 'Life totals' }, h('div', { class: 'table-rows' }, top.length ? topRow : null, bottomRow), sideCol, open, toast, menu),
     );
     /**
      * Cuts a rounded hole in each tile around the center Menu button, one gap (the 6px between tiles) wider than the button on every side,
