@@ -391,12 +391,17 @@ test('a color edit clears the reset toast', async ({ page }) => {
   await expect(toast(page)).toHaveText('');
 });
 
-/** The toast must never cover a life total, a minus/plus button or a Counters button while it is up. */
-for (const players of [1, 2, 4]) {
-  for (const size of [
-    { width: 390, height: 844 },
-    { width: 360, height: 640 },
-  ]) {
+/** The toast must never cover a life total, a minus/plus button or a Counters button while it is up. One and two players are portrait in the app, three or more landscape. */
+for (const players of [1, 2, 3, 4, 5, 6]) {
+  for (const size of players <= 2
+    ? [
+        { width: 390, height: 844 },
+        { width: 360, height: 640 },
+      ]
+    : [
+        { width: 844, height: 390 },
+        { width: 640, height: 360 },
+      ]) {
     test(`the reset toast covers no life total or Counters button: ${players} player(s) at ${size.width}x${size.height}`, async ({ page }) => {
       await page.setViewportSize(size);
       await start(page, { players });
@@ -449,8 +454,8 @@ test('the life number is centred on its tile, on every tile and either way up', 
   );
   expect(read).toHaveLength(4);
   for (const r of read) {
-    // Four players sit turned a quarter, so the digits' nudge (0.008em, under 1px, so their ink and not their box is centred) lands sideways.
+    // The digits' nudge (0.008em, under 1px) centres their ink and not their box, so allow a pixel across.
     expect(Math.abs(r.dx)).toBeLessThan(1);
-    expect(Math.abs(r.dy)).toBeLessThan(0.5);
+    expect(Math.abs(r.dy)).toBeLessThan(1);
   }
 });
