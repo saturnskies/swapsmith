@@ -555,6 +555,8 @@ dialog.sheet[open] > .actions { position: sticky; bottom: -1rem; z-index: 1; mar
 /* Life Counter: the game menu's actions sit two to a row; the New game and Defaults sheets. */
 .menu-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
 .menu-actions .button { text-align: center; justify-content: center; }
+.check-row { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; }
+.check-row input { width: 1.4rem; height: 1.4rem; }
 .saved-note { margin: 0; }
 dialog.picker .notice:not(:empty) { margin-block: 0.5rem; }
 
