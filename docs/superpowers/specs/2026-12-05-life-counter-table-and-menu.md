@@ -1,6 +1,6 @@
 ---
 description: Life Counter table and menu spec — status bar stays visible, screen orientation follows player count (1–2 portrait, 3+ landscape), 4 players as an upside-down 2×2, three 5-player layouts chosen in Arrange seats, a 5-item Game menu, a 60 life preset, and brighter art
-status: draft
+status: current
 updated: 2026-12-05
 ---
 
