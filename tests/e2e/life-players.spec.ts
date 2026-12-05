@@ -24,7 +24,7 @@ const editPlayers = async (page: Page) => {
 /** The edit dialog opens over the menu, so closing it leaves the menu to close too. */
 const closeEditing = async (page: Page) => {
   await page.getByRole('dialog', { name: 'Edit players' }).getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('dialog', { name: 'Game menu' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('dialog', { name: 'Players', exact: true }).getByRole('button', { name: 'Close' }).click();
 };
 const newGame = async (page: Page) => {
   await (await menu(page)).getByRole('button', { name: 'New game' }).click();
