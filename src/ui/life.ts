@@ -18,6 +18,7 @@ import {
   randomSeat,
   resetGame,
   saveLife,
+  orientationFor,
   seating,
   setAccent,
   setArt,
@@ -78,6 +79,10 @@ export interface Life {
   ensureGame(): void;
   /** Draws the game. Drawn once: the container stays mounted while another tab shows. */
   render(view: HTMLElement): void;
+  /** The screen turn the current game's player count wants (portrait for 1 and 2 players, landscape for more). */
+  orientation(): 'portrait' | 'landscape';
+  /** Called after every draw of the game, so a New game with a different player count can turn the screen. */
+  onOrientation(listener: (o: 'portrait' | 'landscape') => void): void;
   /** True while the game screen is showing: keeps the screen awake then, and lets go otherwise. */
   setAwake(on: boolean): void;
   /** The saved profiles, for the backup section. */
@@ -500,6 +505,7 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
   };
 
   let hubWatch: ResizeObserver | undefined;
+  let orientationListener: ((o: 'portrait' | 'landscape') => void) | undefined;
   function drawGame(view: HTMLElement) {
     const me = ++drawId;
     // The tiles of the draw before are gone: let go of their pictures; the new tiles ask again.
@@ -1249,10 +1255,15 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
     }
     updateAll(); // first, so no style is computed (and no transition starts) from the tiles' alive look
     placeHub();
+    orientationListener?.(orientationFor(seats.length));
   }
 
   return {
     hasGame: () => !!store.game,
+    orientation: () => orientationFor(store.game?.players.length ?? store.defaults.players),
+    onOrientation(listener) {
+      orientationListener = listener;
+    },
     setAwake(on) {
       if (on && !stopAwake) {
         awakeState = null;
