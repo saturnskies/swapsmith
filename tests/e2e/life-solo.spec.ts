@@ -35,6 +35,22 @@ test('one player: the life tile takes the top half and the counters panel the bo
   await expect(page.locator('.tile-counters')).toHaveCount(0);
 });
 
+test('with the status bar showing, the corner Menu button sits below it', async ({ page }) => {
+  await start(page, { players: 1 });
+  await page.evaluate(() => document.documentElement.style.setProperty('--safe-area-inset-top', '30px'));
+  const m = (await page.getByRole('button', { name: 'Game menu' }).boundingBox())!;
+  expect(m.y).toBeGreaterThanOrEqual(30);
+});
+
+test('on a touch screen the Close menu and opponent − and + buttons are at least 44px wide', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'touch target sizes apply on the phone project');
+  await start(page, { players: 1 });
+  await hold(page);
+  for (const b of [fewer(page), more(page), page.getByRole('button', { name: 'Game menu' })]) expect((await b.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+  await page.getByRole('button', { name: 'Game menu' }).click();
+  expect((await page.getByRole('button', { name: 'Close menu' }).boundingBox())!.width).toBeGreaterThanOrEqual(44);
+});
+
 test('only a one-player game has the panel', async ({ page }) => {
   await start(page, { players: 2 });
   await expect(panel(page)).toHaveCount(0);
