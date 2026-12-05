@@ -404,7 +404,7 @@ for (const players of [1, 2, 3, 4, 5, 6]) {
       await expect(toast(page)).toContainText('Life totals reset');
       await page.screenshot({ path: `${process.env.SHOTS ?? '/tmp'}/toast-${players}p-${size.width}x${size.height}.png` });
       const t = (await toast(page).boundingBox())!;
-      const targets = await page.locator('.tile-life, .tile-counters').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { cls: el.className, x: r.x, y: r.y, w: r.width, h: r.height }; }));
+      const targets = await page.locator(players === 1 ? '.tile-life, .solo-panel button' : '.tile-life, .tile-counters').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { cls: el.className, x: r.x, y: r.y, w: r.width, h: r.height }; }));
       expect(targets.length).toBeGreaterThan(0);
       for (const r of targets) {
         const overlap = t.x < r.x + r.w && r.x < t.x + t.width && t.y < r.y + r.h && r.y < t.y + t.height;
