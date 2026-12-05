@@ -32,9 +32,20 @@ export const life = (page: Page, seat: number) => page.locator(`.tile[data-playe
 export const minus = (page: Page, name: string) => page.getByRole('button', { name: `${name}: lose 1 life` });
 export const plus = (page: Page, name: string) => page.getByRole('button', { name: `${name}: gain 1 life` });
 
-/** Opens Menu → Edit names & colors: the dialog where each seat's name, color and art are set. */
+/** Opens Game menu → Players: the sheet that holds Edit names & colors, Profiles and Arrange seats. */
+export const playersMenu = async (page: Page) => {
+  await (await menu(page)).getByRole('button', { name: 'Players', exact: true }).click();
+  return page.getByRole('dialog', { name: 'Players', exact: true });
+};
+/** Game menu → New game → Reset life totals: the same players and names, life back to the start, a toast that offers Undo. */
+export const resetTotals = async (page: Page) => {
+  await (await menu(page)).getByRole('button', { name: 'New game' }).click();
+  await page.getByRole('dialog', { name: 'New game' }).getByRole('button', { name: 'Reset life totals' }).click();
+};
+
+/** Opens Menu → Players → Edit names & colors: the dialog where each seat's name, color and art are set. */
 export const editPlayers = async (page: Page) => {
-  await (await menu(page)).getByRole('button', { name: 'Edit names & colors' }).click();
+  await (await playersMenu(page)).getByRole('button', { name: 'Edit names & colors' }).click();
   return page.getByRole('dialog', { name: 'Edit players' });
 };
 export const tile = (page: Page, seat: number) => page.locator(`.tile[data-player="${seat}"]`);
