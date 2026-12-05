@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mockArt, type ArtMock } from './helpers';
-import { artId, cachedRows, editPlayers, playersMenu, start, tile, writeRows } from './life-helpers';
+import { artId, cachedRows, editPlayers, menu, playersMenu, start, tile, writeRows } from './life-helpers';
 
 let art: ArtMock;
 test.beforeEach(async ({ page }) => {
@@ -306,7 +306,8 @@ test.describe('save and use', () => {
     await useBtn(page, 2).click();
     await picker(page, 2).getByRole('button', { name: 'Edgar', exact: true }).click();
     await page.getByRole('dialog', { name: 'Edit players' }).getByRole('button', { name: 'Close', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Game menu' }).getByRole('button', { name: 'New game' }).click();
+    await page.getByRole('dialog', { name: 'Players', exact: true }).getByRole('button', { name: 'Close', exact: true }).click();
+    await (await menu(page)).getByRole('button', { name: 'New game' }).click();
     await page.getByRole('dialog', { name: 'New game' }).getByRole('button', { name: 'Start' }).click();
     await page.getByRole('button', { name: 'Replace it' }).click();
     release();
