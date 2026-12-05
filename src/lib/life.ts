@@ -7,7 +7,7 @@ export const LIFE_KEY = 'swapsmith:life';
 export const MAX_PLAYERS = 6;
 export const MAX_NAME = 24;
 export const LIFE_LIMIT = 9999;
-export const LIFE_PRESETS = [20, 30, 40] as const;
+export const LIFE_PRESETS = [20, 30, 40, 60] as const;
 export const DEFAULT_LIFE = 40;
 export const DEFAULT_PLAYERS = 2;
 
