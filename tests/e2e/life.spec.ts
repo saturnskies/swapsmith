@@ -169,6 +169,29 @@ test.describe('Save as default', () => {
   });
 });
 
+test('Save as default with storage blocked still starts the game, and says up front that nothing is kept', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k: string, v: string) {
+      if (k === 'swapsmith:life') throw new Error('full');
+      return set.call(this, k, v);
+    };
+  });
+  await start(page);
+  const dlg = await openSheet(page, 'New game');
+  await expect(dlg.getByText(/won't be saved/)).toBeVisible();
+  await pressed(page, 'Players', '3').click();
+  await dlg.getByLabel('Save as default').check();
+  await dlg.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Replace it' }).click();
+  await expect(page.locator('.tile')).toHaveCount(3);
+  await openSheet(page, 'New game');
+  await expect(pressed(page, 'Players', '3')).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});
+
 test.describe('Game menu', () => {
   test('has five items and nothing else', async ({ page }) => {
     await start(page);
