@@ -16,6 +16,20 @@ export const CMDR_LETHAL = 21;
 export const COUNTER_LIMIT = 99;
 export const HISTORY_LIMIT = 50;
 
+/** How a 5-player table is laid out: 2 top and 3 bottom, 3 top and 2 bottom, or 2 top, 2 bottom and 1 on a short side. */
+export type FiveLayout = 'top2' | 'top3' | 'side';
+const FIVE_LAYOUTS: readonly FiveLayout[] = ['top2', 'top3', 'side'];
+
+/** `x` as a layout, or undefined when it is not one. */
+export function sanitizeLayout(x: unknown): FiveLayout | undefined {
+  return FIVE_LAYOUTS.find((l) => l === x);
+}
+
+/** The screen turn a game of this many players wants in the app: 1 and 2 players portrait, more landscape. */
+export function orientationFor(players: number): 'portrait' | 'landscape' {
+  return players <= 2 ? 'portrait' : 'landscape';
+}
+
 export interface Player {
   name: string;
   life: number;
@@ -49,6 +63,8 @@ export interface Game {
   history: Change[];
   /** Who goes first, once rolled. Not an undoable change. */
   first: number | null;
+  /** How a 5-player table is laid out (absent means the default, 2 top and 3 bottom). */
+  layout?: FiveLayout;
 }
 
 /** The names and colors, and the last-used players and starting life, remembered for the next game. */
@@ -63,6 +79,8 @@ export interface Setup {
   arts?: (ArtRef | null)[];
   /** Chosen `#rrggbb` accents by seat; null or absent means none. */
   accents?: (string | null)[];
+  /** The 5-player layout for the next game. */
+  layout?: FiveLayout;
 }
 
 /** The player count and starting life a new game opens with (the Life Counter's saved default). */
@@ -166,6 +184,7 @@ export function newGame(setup: Setup): Game {
     players: Array.from({ length: n }, (_, i) => ({ name: cleanName(setup.names[i] ?? '', i), life: setup.startingLife, poison: 0, color: seatColor(setup.colors[i], i), partners: false, cmdr: {}, ...looks(setup.arts?.[i], setup.accents?.[i]) })),
     history: [],
     first: null,
+    ...(setup.layout ? { layout: setup.layout } : {}),
   };
 }
 
@@ -327,6 +346,12 @@ export function setFirst(game: Game, seat: number | null): Game {
   return { ...game, first: seat };
 }
 
+/** Sets how a 5-player table is laid out. Any other player count, or the same layout, returns the same game. */
+export function setLayout(game: Game, layout: FiveLayout): Game {
+  if (game.players.length !== 5 || game.layout === layout) return game;
+  return { ...game, layout };
+}
+
 export const uint32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 /** A fair random seat in 0..n-1. Numbers from the uneven tail of the 32-bit range are redrawn so no seat is favoured. */
@@ -372,11 +397,13 @@ export function warnings(game: Game, seat: number): string[] {
  * Who sits where, as player indexes left to right on each long edge. Turn order runs clockwise from the
  * bottom left: up the left side, along the top, down the right side, back along the bottom.
  */
-export function seating(n: number): { top: number[]; bottom: number[] } {
+export function seating(n: number, five?: FiveLayout): { top: number[]; bottom: number[]; side: number[] } {
+  if (n === 5 && five === 'top3') return { top: [1, 2, 3], bottom: [0, 4], side: [] };
+  if (n === 5 && five === 'side') return { top: [1, 2], bottom: [0, 4], side: [3] };
   const top = Math.floor(n / 2);
   const along = Array.from({ length: top }, (_, i) => i + 1);
   const rest = Array.from({ length: n - top - 1 }, (_, i) => top + 1 + i);
-  return { top: along, bottom: [0, ...rest.reverse()] };
+  return { top: along, bottom: [0, ...rest.reverse()], side: [] };
 }
 
 // ---- saved copy ----
@@ -426,6 +453,8 @@ function sanitizeGame(raw: unknown): Game | null {
     }
     game.history = game.history.slice(-HISTORY_LIMIT);
   }
+  const layout = sanitizeLayout(raw.layout);
+  if (layout) game.layout = layout;
   return game;
 }
 
@@ -447,6 +476,8 @@ function sanitizeSetup(raw: unknown): Setup {
   const setup: Setup = { players: sanitizePlayers(r.players), startingLife: whole(r.startingLife, 1, 999) ?? DEFAULT_LIFE, names, colors };
   if (Array.isArray(r.arts)) setup.arts = r.arts.slice(0, MAX_PLAYERS).map(sanitizeArt);
   if (Array.isArray(r.accents)) setup.accents = r.accents.slice(0, MAX_PLAYERS).map(sanitizeAccent);
+  const layout = sanitizeLayout(r.layout);
+  if (layout) setup.layout = layout;
   return setup;
 }
 
