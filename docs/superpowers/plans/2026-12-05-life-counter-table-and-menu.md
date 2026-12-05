@@ -1,6 +1,6 @@
 ---
 description: Implementation plan for the Life Counter table and menu round — 60 preset and brighter art, a 5-item Game menu, 4- and 5-player layouts, status bar and orientation by player count, and the solo portrait panel
-status: draft
+status: done
 updated: 2026-12-05
 ---
 
