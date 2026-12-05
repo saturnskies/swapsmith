@@ -328,7 +328,7 @@ test.describe('art on a tile', () => {
     // One fetch saved it; the picked seat's life and buttons still work.
     expect(art.fetches).toHaveLength(1);
     await page.getByRole('dialog', { name: 'Edit players' }).getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('dialog', { name: 'Game menu' }).getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('dialog', { name: 'Players', exact: true }).getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'Player 1: lose 1 life' }).click();
     await expect(page.locator('.tile[data-player="0"] .tile-life')).toHaveText('39');
 
@@ -357,7 +357,7 @@ test.describe('art on a tile', () => {
     await start(page);
     await pickDungeon(page);
     await page.getByRole('dialog', { name: 'Edit players' }).getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('dialog', { name: 'Game menu' }).getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('dialog', { name: 'Players', exact: true }).getByRole('button', { name: 'Close' }).click();
 
     const t = tile(page, 0);
     const scrim = await t.locator('.tile-art').evaluate((e) => getComputedStyle(e, '::after').backgroundColor);
@@ -423,7 +423,7 @@ test.describe('art on a tile', () => {
     await expect(page.locator('.player-row').nth(0)).toContainText('No art');
     expect(await tile(page, 0).evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(179, 38, 30)');
     await page.getByRole('dialog', { name: 'Edit players' }).getByRole('button', { name: 'Close' }).click();
-    await page.getByRole('dialog', { name: 'Game menu' }).getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('dialog', { name: 'Players', exact: true }).getByRole('button', { name: 'Close' }).click();
     await (await menu(page)).getByRole('button', { name: 'New game' }).click();
     await page.getByRole('dialog', { name: 'New game' }).getByRole('button', { name: 'Start' }).click();
     await page.getByRole('button', { name: 'Replace it' }).click();
