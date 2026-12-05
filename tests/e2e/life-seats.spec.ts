@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { editPlayers, life, menu, minus, plus, start, tile } from './life-helpers';
+import { editPlayers, life, minus, playersMenu, plus, start, tile } from './life-helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://api.scryfall.com/**', (route) => route.abort());
@@ -17,7 +17,7 @@ const table = async (page: Page, players = 4) => {
   await expect(life(page, 1)).toHaveText('41');
 };
 const arrange = async (page: Page) => {
-  await (await menu(page)).getByRole('button', { name: 'Arrange seats' }).click();
+  await (await playersMenu(page)).getByRole('button', { name: 'Arrange seats' }).click();
   return page.getByRole('dialog', { name: 'Arrange seats' });
 };
 const chip = (page: Page, seat: number) => page.locator(`.seat-slot[data-seat="${seat}"] .seat-chip`);
@@ -33,10 +33,10 @@ const dragOnto = async (page: Page, from: number, to: number) => {
 
 test('the menu offers Arrange seats only with two or more players', async ({ page }) => {
   await start(page);
-  await expect((await menu(page)).getByRole('button', { name: 'Arrange seats' })).toBeVisible();
+  await expect((await playersMenu(page)).getByRole('button', { name: 'Arrange seats' })).toBeVisible();
   await page.keyboard.press('Escape');
   await start(page, { players: 1 });
-  await expect((await menu(page)).getByRole('button', { name: 'Arrange seats' })).toHaveCount(0);
+  await expect((await playersMenu(page)).getByRole('button', { name: 'Arrange seats' })).toHaveCount(0);
 });
 
 test('the dialog shows the table as it sits: seats 1 and 2 on top, 0 and 3 below, with each player in place', async ({ page }) => {
