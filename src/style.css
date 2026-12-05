@@ -485,7 +485,7 @@ body.in-game main.wrap { max-width: none; padding: 0; display: block; }
   height: var(--hh, 0);
   z-index: 1; /* above the scrim, like the tile's own edge glow */
   border-radius: 20px; /* the button's 14px plus the 6px gap */
-  box-shadow: 0 0 34px 4px color-mix(in srgb, var(--tile) 85%, transparent), 0 0 0 3px var(--tile);
+  box-shadow: 0 0 18px 2px color-mix(in srgb, var(--tile) 45%, transparent), 0 0 0 3px var(--tile);
 }
 .tile-art[style*='--hub-on: 0'] .hub-glow { display: none; }
 .table-menu.corner { left: auto; top: max(10px, env(safe-area-inset-top, 0px)); right: max(10px, env(safe-area-inset-right, 0px)); transform: none; }
@@ -585,11 +585,11 @@ dialog.picker .notice:not(:empty) { margin-block: 0.5rem; }
   inset: 0;
   border-radius: inherit;
   background:
-    radial-gradient(ellipse 55% 32% at 50% 50%, rgb(0 0 0 / var(--text-scrim, 0.3)) 55%, transparent),
-    linear-gradient(to bottom, rgb(0 0 0 / var(--text-scrim, 0.3)) 3.25rem, transparent 5.5rem),
-    linear-gradient(to top, rgb(0 0 0 / var(--text-scrim, 0.3)) 3.25rem, transparent 5.5rem),
-    rgb(0 0 0 / var(--scrim, 0.4));
-  box-shadow: inset 0 0 34px 4px color-mix(in srgb, var(--tile) 85%, transparent), inset 0 0 0 3px var(--tile);
+    radial-gradient(ellipse 55% 32% at 50% 50%, rgb(0 0 0 / var(--text-scrim, 0.48)) 55%, transparent),
+    linear-gradient(to bottom, rgb(0 0 0 / var(--text-scrim, 0.48)) 3.25rem, transparent 5.5rem),
+    linear-gradient(to top, rgb(0 0 0 / var(--text-scrim, 0.48)) 3.25rem, transparent 5.5rem),
+    rgb(0 0 0 / var(--scrim, 0.2));
+  box-shadow: inset 0 0 18px 2px color-mix(in srgb, var(--tile) 45%, transparent), inset 0 0 0 3px var(--tile);
 }
 .tile:not([data-art='true']) .tile-art { opacity: 0; } /* kept in the layout, invisible, so a death can grey the accent through it */
 .tile:not([data-art='true']) .tile-art::after { content: none; }
