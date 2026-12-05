@@ -11,7 +11,7 @@ const table = async (page: Page, players = 4) => {
   const dlg = await editPlayers(page);
   for (const [i, name] of ['Ann', 'Bo', 'Cy', 'Di'].slice(0, players).entries()) await dlg.getByLabel(`Name for player ${i + 1}`).fill(name);
   await dlg.getByRole('button', { name: 'Close' }).click();
-  const gameMenu = page.getByRole('dialog', { name: 'Game menu' });
+  const gameMenu = page.getByRole('dialog', { name: 'Players', exact: true });
   if (await gameMenu.isVisible()) await gameMenu.getByRole('button', { name: 'Close' }).click();
   await plus(page, 'Bo').click();
   await expect(life(page, 1)).toHaveText('41');
