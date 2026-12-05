@@ -15,6 +15,8 @@ export const POISON_LETHAL = 10;
 export const CMDR_LETHAL = 21;
 export const COUNTER_LIMIT = 99;
 export const HISTORY_LIMIT = 50;
+/** A 1-player game is one person's own counter at a real table: the opponents whose commander damage it tracks are not seats. */
+export const SOLO_OPPONENTS = { min: 1, max: 7, default: 3 } as const;
 
 /** How a 5-player table is laid out: 2 top and 3 bottom, 3 top and 2 bottom, or 2 top, 2 bottom and 1 on a short side. */
 export type FiveLayout = 'top2' | 'top3' | 'side';
@@ -65,6 +67,8 @@ export interface Game {
   first: number | null;
   /** How a 5-player table is laid out (absent means the default, 2 top and 3 bottom). */
   layout?: FiveLayout;
+  /** In a 1-player game, how many opponents the commander damage panel tracks (absent means SOLO_OPPONENTS.default). */
+  opponents?: number;
 }
 
 /** The names and colors, and the last-used players and starting life, remembered for the next game. */
@@ -210,10 +214,14 @@ function withValue(p: Player, t: Target, v: number): Player {
   return { ...p, cmdr };
 }
 
+/** How many opponents a 1-player game tracks. */
+export const soloOpponents = (game: Game): number => game.opponents ?? SOLO_OPPONENTS.default;
+
 /** Whether `t` names a counter this game has: a real opponent, and a partner only if that player has one. */
 function exists(game: Game, seat: number, t: Target): boolean {
   if (!game.players[seat]) return false;
   if (t.kind !== 'cmdr') return true;
+  if (game.players.length === 1) return t.slot === 0 && t.from >= 1 && t.from <= soloOpponents(game);
   const dealer = game.players[t.from];
   return !!dealer && t.from !== seat && (t.slot === 0 || dealer.partners);
 }
@@ -352,6 +360,24 @@ export function setLayout(game: Game, layout: FiveLayout): Game {
   return { ...game, layout };
 }
 
+/**
+ * Sets how many opponents a 1-player game tracks (1–7). Fewer opponents drop the removed ones' damage and its undo entries.
+ * Any other player count, or the same number, returns the same game.
+ */
+export function setOpponents(game: Game, n: number): Game {
+  if (game.players.length !== 1) return game;
+  const next = clamp(Math.round(n), SOLO_OPPONENTS.min, SOLO_OPPONENTS.max);
+  if (next === soloOpponents(game)) return game;
+  const kept = (from: number) => from <= next;
+  const cmdr = Object.fromEntries(Object.entries(game.players[0].cmdr).filter(([k]) => kept(Number(k.split(':')[0]))));
+  return {
+    ...game,
+    opponents: next,
+    players: [{ ...game.players[0], cmdr }],
+    history: game.history.filter((c) => c.target.kind !== 'cmdr' || kept(c.target.from)),
+  };
+}
+
 export const uint32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 /** A fair random seat in 0..n-1. Numbers from the uneven tail of the 32-bit range are redrawn so no seat is favoured. */
@@ -389,7 +415,7 @@ export function warnings(game: Game, seat: number): string[] {
   return lethal(game, seat).map((l) => {
     if (l.kind === 'life') return 'Life 0 or below';
     if (l.kind === 'poison') return `Poison ${l.value}`;
-    return `Commander damage ${l.value} from ${game.players[l.from]?.name ?? 'a player'}${l.slot === 1 ? "'s partner" : ''}`;
+    return `Commander damage ${l.value} from ${game.players[l.from]?.name ?? (game.players.length === 1 ? 'an opponent' : 'a player')}${l.slot === 1 ? "'s partner" : ''}`;
   });
 }
 
@@ -427,19 +453,23 @@ function sanitizeGame(raw: unknown): Game | null {
       ...looks(p.art, p.accent),
     });
   }
-  // Commander damage can only come from another seat, and from a partner only if that seat has one.
+  // In a 1-player game the damage comes from the opponents the panel tracks (not seats); otherwise from another seat, and from a partner only if that seat has one.
+  const opponents = players.length === 1 ? whole(raw.opponents, SOLO_OPPONENTS.min, SOLO_OPPONENTS.max) : null;
   raw.players.forEach((p, seat) => {
     const cmdr = isObject(p) && isObject(p.cmdr) ? p.cmdr : {};
     for (const [k, v] of Object.entries(cmdr)) {
-      const m = /^([0-5]):([01])$/.exec(k);
+      const m = /^([0-7]):([01])$/.exec(k);
       const n = whole(v, 0, COUNTER_LIMIT);
       if (!m || n == null || n === 0) continue;
       const from = Number(m[1]);
-      if (from === seat || !players[from] || (m[2] === '1' && !players[from].partners)) continue;
+      if (players.length === 1) {
+        if (m[2] === '1' || from < 1 || from > (opponents ?? SOLO_OPPONENTS.default)) continue;
+      } else if (from === seat || !players[from] || (m[2] === '1' && !players[from].partners)) continue;
       players[seat].cmdr[k] = n;
     }
   });
   const game: Game = { startingLife: whole(raw.startingLife, 1, 999) ?? DEFAULT_LIFE, players, history: [], first: typeof raw.first === 'number' && Number.isInteger(raw.first) && raw.first >= 0 && raw.first < players.length ? raw.first : null };
+  if (opponents !== null) game.opponents = opponents; // before the history, whose entries are checked against it
   if (Array.isArray(raw.history)) {
     for (const c of raw.history) {
       const t = isObject(c) && isObject(c.target) ? c.target : null;
