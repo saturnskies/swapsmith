@@ -63,7 +63,7 @@ const SESSION_ONLY = "This art won't be kept after you close the app: your brows
 /** An id nothing is saved under: asking the art store to delete it says whether storage answers at all. */
 const PROBE = '__probe__';
 const NEED_NAME = 'Give this player a name first';
-const PROFILES_FULL = `You already have ${MAX_PROFILES} saved players. Delete one in the game menu under Profiles first.`;
+const PROFILES_FULL = `You already have ${MAX_PROFILES} saved players. Delete one in Menu, Players, Profiles first.`;
 const STILL_SAVING = 'Still saving the last art. Try again in a moment.';
 const NO_SAVED = 'No saved players yet. Use Save as profile on a seat in Edit names & colors.';
 const artUnavailable = (name: string) => `Couldn't load the art for ${name}, so only its name and accent were applied.`;
@@ -706,8 +706,8 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
       refreshUndo();
       persist();
     });
-    const reset = h('button', { type: 'button', class: 'button danger' }, 'Reset life totals');
-    reset.addEventListener('click', () => {
+    /** Starts the same game over (same players, names and colors) and offers the old one back for a few seconds. */
+    const resetTotals = () => {
       clearToast();
       resetSnapshot = structuredClone(store.game!);
       store.game = resetGame(store.game!);
@@ -729,7 +729,7 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
       toastTimer = window.setTimeout(() => {
         if (me === drawId) clearToast();
       }, TOAST_MS);
-    });
+    };
     /** The edit dialog's rows while it is open, so art changes can redraw a seat's line. */
     let rows: PlayerRows | null = null;
     /** One art change at a time (a picked image or a random one, on any seat): a second press while one runs does nothing. */
@@ -1018,7 +1018,7 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
 
     /** One roll at a time: the menu closes, the table lights up seat by seat, and the winner is marked and saved. */
     let rolling = false;
-    const rollBtn = h('button', { type: 'button', class: 'button' }, 'Roll for first player');
+    const rollBtn = h('button', { type: 'button', class: 'button' }, 'Who goes first');
     rollBtn.addEventListener('click', () => {
       if (rolling) return;
       rolling = true;
@@ -1045,7 +1045,7 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
       };
       tick(0);
     });
-    /** One New game or Defaults sheet at a time: a second tap while one is showing does nothing. */
+    /** One New game sheet at a time: a second tap while one is showing does nothing. */
     let sheetOpen = false;
     const openSetupSheet = (build: () => HTMLDialogElement) => {
       if (sheetOpen) return;
@@ -1065,9 +1065,23 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
       const start = h('button', { type: 'submit', class: 'button primary' }, 'Start') as HTMLButtonElement;
       const close = h('button', { type: 'button', class: 'button' }, 'Close');
       const form = setupForm(store.defaults, (v) => (start.disabled = v == null));
-      const el = h('form', { class: 'stack' }, h('h2', { id: 'newgame-h' }, 'New game'), notice(), form.el, h('div', { class: 'actions' }, start, close));
+      const saveDefault = h('input', { type: 'checkbox' }) as HTMLInputElement;
+      const reset = h('button', { type: 'button', class: 'button danger' }, 'Reset life totals');
+      const el = h(
+        'form',
+        { class: 'stack' },
+        h('h2', { id: 'newgame-h' }, 'New game'),
+        notice(),
+        form.el,
+        h('label', { class: 'check-row' }, saveDefault, 'Save as default'),
+        h('div', { class: 'actions' }, start, reset, close),
+      );
       const dlg = h('dialog', { class: 'picker sheet', 'aria-labelledby': 'newgame-h' }, el);
       close.addEventListener('click', () => dlg.close());
+      reset.addEventListener('click', () => {
+        dlg.close();
+        resetTotals();
+      });
       el.addEventListener('submit', (e) => {
         e.preventDefault();
         const picked = form.value();
@@ -1080,6 +1094,7 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
           yes: 'Replace it',
           onYes: () => {
             store.setup = { ...store.setup, players: picked.players, startingLife: picked.startingLife };
+            if (saveDefault.checked) store.defaults = picked;
             store.game = newGame(store.setup);
             future = false;
             persist();
@@ -1092,46 +1107,12 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
       return dlg;
     };
 
-    /** The pair the Life Counter opens into when there is no saved game, and the form's start for every New game. */
-    const defaultsDialog = () => {
-      const save = h('button', { type: 'submit', class: 'button primary' }, 'Save defaults') as HTMLButtonElement;
-      const useGame = h('button', { type: 'button', class: 'button' }, "Use this game's setup");
-      const close = h('button', { type: 'button', class: 'button' }, 'Close');
-      const savedNote = h('p', { class: 'small muted saved-note', role: 'status' });
-      const holder = h('div', { class: 'stack' });
-      let form = { value: (): Defaults | null => null };
-      const mount = (d: Defaults) => {
-        const f = setupForm(d, (v) => {
-          save.disabled = v == null;
-          savedNote.textContent = '';
-        });
-        form = f;
-        holder.replaceChildren(f.el);
-      };
-      mount(store.defaults);
-      const el = h('form', { class: 'stack' }, h('h2', { id: 'defaults-h' }, 'Defaults'), h('p', { class: 'small muted' }, 'The players and starting life a new game starts with.'), notice(), holder, h('div', { class: 'actions' }, useGame, save, close), savedNote);
-      const dlg = h('dialog', { class: 'picker sheet', 'aria-labelledby': 'defaults-h' }, el);
-      close.addEventListener('click', () => dlg.close());
-      useGame.addEventListener('click', () => mount({ players: store.game!.players.length, startingLife: store.game!.startingLife }));
-      el.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const picked = form.value();
-        if (!picked) return;
-        store.defaults = picked;
-        persist();
-        savedNote.textContent = saved && !future ? 'Saved' : 'Used for now, but not stored.';
-      });
-      return dlg;
-    };
-
     const newBtn = h('button', { type: 'button', class: 'button' }, 'New game');
     newBtn.addEventListener('click', () => openSetupSheet(newGameDialog));
-    const defaultsBtn = h('button', { type: 'button', class: 'button' }, 'Defaults');
-    defaultsBtn.addEventListener('click', () => openSetupSheet(defaultsDialog));
     /** Game menu → Arrange seats: the table in small, drag one player onto another seat to trade places. */
     const arrangeBtn = h('button', { type: 'button', class: 'button' }, 'Arrange seats');
     arrangeBtn.addEventListener('click', () => {
-      menu.close();
+      playersSheet.close();
       openSeatPicker({
         host: view,
         layout: () => seating(seats.length, store.game!.layout),
@@ -1170,16 +1151,39 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
     });
     const profilesBtn = h('button', { type: 'button', class: 'button' }, 'Profiles');
     profilesBtn.addEventListener('click', profilesDialog);
-    const close = h('button', { type: 'button', class: 'button' }, 'Close');
+    /** A tap on the dimmed page behind a dialog closes it; a tap on the dialog itself (its padding too) or a key press does not. */
+    const dismissOutside = (dlg: HTMLDialogElement) =>
+      dlg.addEventListener('click', (e) => {
+        if (e.target !== dlg) return;
+        const r = dlg.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close();
+      });
+    const playersClose = h('button', { type: 'button', class: 'button' }, 'Close');
+    /** Game menu → Players: who is at the table and where they sit. The dialogs these open sit over this sheet, as they did over the menu. */
+    const playersSheet = h(
+      'dialog',
+      { class: 'picker', 'aria-labelledby': 'players-menu-h' },
+      h('h2', { id: 'players-menu-h' }, 'Players'),
+      h('div', { class: 'menu-actions' }, edit, profilesBtn, seats.length > 1 ? arrangeBtn : null, playersClose),
+    );
+    playersClose.addEventListener('click', () => playersSheet.close());
+    dismissOutside(playersSheet);
+    const playersBtn = h('button', { type: 'button', class: 'button' }, 'Players');
+    playersBtn.addEventListener('click', () => {
+      menu.close();
+      playersSheet.showModal();
+    });
+    const closeMenu = h('button', { type: 'button', class: 'button small', 'aria-label': 'Close menu' }, '✕');
     const menu = h(
       'dialog',
       { class: 'picker', 'aria-labelledby': 'game-menu-h' },
-      h('h2', { id: 'game-menu-h' }, 'Game menu'),
+      h('div', { class: 'picker-head' }, h('h2', { id: 'game-menu-h' }, 'Game menu'), closeMenu),
       notice(),
       awakeNote(),
-      h('div', { class: 'menu-actions' }, undoBtn, rollBtn, newBtn, defaultsBtn, edit, seats.length > 1 ? arrangeBtn : null, profilesBtn, reset, h('a', { class: 'button', href: '#/' }, 'Leave game'), close),
+      h('div', { class: 'menu-actions' }, undoBtn, rollBtn, newBtn, playersBtn, h('a', { class: 'button', href: '#/' }, 'Leave game')),
     );
-    close.addEventListener('click', () => menu.close());
+    closeMenu.addEventListener('click', () => menu.close());
+    dismissOutside(menu);
     const open = h('button', { type: 'button', class: `table-menu${top.length ? '' : ' corner'}`, 'aria-label': 'Game menu' }, h('span', { class: 'menu-icon', 'aria-hidden': 'true' }));
     open.addEventListener('click', () => {
       refreshUndo();
@@ -1206,7 +1210,7 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
     placeTiles();
 
     view.replaceChildren(
-      h('section', { class: 'table', 'data-players': String(seats.length), 'aria-label': 'Life totals' }, h('div', { class: 'table-rows' }, top.length ? topRow : null, bottomRow), sideCol, open, toast, menu),
+      h('section', { class: 'table', 'data-players': String(seats.length), 'aria-label': 'Life totals' }, h('div', { class: 'table-rows' }, top.length ? topRow : null, bottomRow), sideCol, open, toast, menu, playersSheet),
     );
     /**
      * Cuts a rounded hole in each tile around the center Menu button, one gap (the 6px between tiles) wider than the button on every side,
