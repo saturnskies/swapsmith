@@ -12,7 +12,7 @@ import { createLife } from './life';
 import { renderNewDeck } from './newDeck';
 import { renderPaste } from './paste';
 import { createTabBar } from './tabs';
-import { setImmersive } from './native';
+import { setImmersive, setOrientation } from './native';
 
 /** Shared state and actions every screen gets. */
 export interface AppContext {
@@ -117,6 +117,9 @@ export function startApp(root: HTMLElement): void {
   document.body.append(bar.el);
   renderBrowse(views.browse, ctx, storage);
   const life = createLife(storage, ctx.client);
+  life.onOrientation((o) => {
+    if (active === 'life') setOrientation(o);
+  });
 
   /** Where each tab was left (its last route and window scroll), for coming back to it. */
   const last: Record<Tab, string> = { decks: '#/', browse: '#/browse', life: lifeRoute() };
@@ -138,6 +141,7 @@ export function startApp(root: HTMLElement): void {
     // A game fills the screen: the stylesheet hides the header, footer and tab bar while this is set.
     document.body.classList.toggle('in-game', tab === 'life');
     setImmersive(tab === 'life');
+    setOrientation(tab === 'life' ? life.orientation() : 'free');
     const switched = tab !== active;
     if (active && switched) scroll[active] = window.scrollY;
     active = tab;
