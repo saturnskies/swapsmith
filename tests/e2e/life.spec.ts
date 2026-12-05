@@ -22,6 +22,12 @@ const liveBox = (el: Locator) =>
   });
 const clippedStatus = { text: '', role: 'status', display: expect.not.stringMatching(/^none$/), position: 'absolute', w: 1, h: 1 };
 
+test('60 is a starting life preset', async ({ page }) => {
+  await start(page, { players: 2, life: 60 });
+  await expect(life(page, 0)).toHaveText('60');
+  await expect(life(page, 1)).toHaveText('60');
+});
+
 test.describe('opening', () => {
   test('a fresh profile opens straight into a 2-player, 40-life game, full screen, with no setup step', async ({ page }) => {
     await page.goto('./#/life');
