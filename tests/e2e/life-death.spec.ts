@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { composite, contrastRatio, parseColor, type Rgba } from '../support/contrast';
 import { solidPng } from '../support/png';
 import { mockArt, type ArtMock } from './helpers';
-import { editPlayers, life, menu, minus, plus, start, tile } from './life-helpers';
+import { editPlayers, life, menu, minus, plus, resetTotals, start, tile } from './life-helpers';
 
 let art: ArtMock;
 test.beforeEach(async ({ page }) => {
@@ -200,8 +200,7 @@ test.describe('when a seat dies', () => {
     await minus(page, 'Player 2').click();
     await rest(page, 0);
     await rest(page, 1);
-    const m = await menu(page);
-    await m.getByRole('button', { name: 'Reset life totals' }).click();
+    await resetTotals(page);
     await alive(page, 0);
     await alive(page, 1);
   });
@@ -555,7 +554,7 @@ test.describe('haptic buzz', () => {
     await minus(page, 'Player 1').click();
     await rest(page, 0);
     expect(await buzzes(page)).toHaveLength(1);
-    await (await menu(page)).getByRole('button', { name: 'Reset life totals' }).click();
+    await resetTotals(page);
     await alive(page, 0);
     expect(await buzzes(page)).toHaveLength(1);
     await resetDyingCount(page);
