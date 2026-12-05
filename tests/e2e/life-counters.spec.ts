@@ -414,13 +414,15 @@ for (const players of [1, 2, 3, 4, 5, 6]) {
   }
 }
 
-test('with one player the Menu button does not cover the Counters button', async ({ page }) => {
+test('with one player the Menu button does not cover the name, the life total or the counters panel', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await start(page, { players: 1 });
   const m = (await page.getByRole('button', { name: 'Game menu' }).boundingBox())!;
-  const c = (await page.locator('.tile-counters').boundingBox())!;
-  const overlap = m.x < c.x + c.width && c.x < m.x + m.width && m.y < c.y + c.height && c.y < m.y + m.height;
-  expect(overlap, `menu ${JSON.stringify(m)} covers ${JSON.stringify(c)}`).toBe(false);
+  for (const sel of ['.tile-name', '.tile-life', '.solo-panel']) {
+    const c = (await page.locator(sel).first().boundingBox())!;
+    const overlap = m.x < c.x + c.width && c.x < m.x + m.width && m.y < c.y + c.height && c.y < m.y + m.height;
+    expect(overlap, `menu ${JSON.stringify(m)} covers ${sel} ${JSON.stringify(c)}`).toBe(false);
+  }
 });
 
 test('the half you press darkens while pressed and the other half stays clear', async ({ page }) => {
