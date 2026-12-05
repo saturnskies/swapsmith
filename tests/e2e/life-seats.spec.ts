@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { editPlayers, life, menu, plus, start, tile } from './life-helpers';
+import { editPlayers, life, menu, minus, plus, start, tile } from './life-helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://api.scryfall.com/**', (route) => route.abort());
@@ -118,4 +118,75 @@ test('a player who has died stays settled when moved, and the burst does not pla
   await expect(tile(page, 1)).not.toHaveAttribute('data-dying', 'true');
   await expect(tile(page, 0)).toHaveAttribute('data-dead', 'false');
   await expect(tile(page, 0)).not.toHaveAttribute('data-dying', 'true');
+});
+
+test.describe('four and five players', () => {
+  const rows = (page: Page, row: 'top' | 'bottom') => page.locator(`.table-row.${row} .tile`).evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.player)));
+  const side = (page: Page) => page.locator('.table-side .tile').evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.player)));
+  const pickLayout = async (page: Page, name: string) => {
+    const dlg = await arrange(page);
+    await dlg.getByRole('group', { name: 'Layout' }).getByRole('button', { name, exact: true }).click();
+    await dlg.getByRole('button', { name: 'Close' }).click();
+  };
+
+  test('four players are a 2×2: two tiles per row, the top row upside down', async ({ page }) => {
+    await page.setViewportSize({ width: 915, height: 412 });
+    await start(page, { players: 4 });
+    const boxes = await page.locator('.tile').evaluateAll((els) => els.map((e) => ({ seat: Number((e as HTMLElement).dataset.player), ...e.getBoundingClientRect().toJSON() })));
+    const bySeat = (n: number) => boxes.find((b) => b.seat === n)!;
+    expect(bySeat(1).y).toBeLessThan(bySeat(0).y);
+    expect(bySeat(1).y).toBe(bySeat(2).y);
+    expect(bySeat(0).y).toBe(bySeat(3).y);
+    expect(bySeat(1).x).toBeLessThan(bySeat(2).x);
+    for (const seat of [0, 1, 2, 3]) expect(bySeat(seat).width).toBeGreaterThan(bySeat(seat).height * 0.8);
+    const turned = await page.locator('.tile .tile-inner').evaluateAll((els) => els.map((e) => Math.round(new DOMMatrixReadOnly(getComputedStyle(e).transform).a)));
+    expect(turned).toEqual([-1, -1, 1, 1]);
+  });
+
+  test('five players: Arrange seats offers three layouts, and the table follows each', async ({ page }) => {
+    await page.setViewportSize({ width: 915, height: 412 });
+    await start(page, { players: 5 });
+    await expect(page.locator('.table-side .tile')).toHaveCount(0);
+    expect(await rows(page, 'top')).toEqual([1, 2]);
+    expect(await rows(page, 'bottom')).toEqual([0, 4, 3]);
+
+    await pickLayout(page, '3 top, 2 bottom');
+    expect(await rows(page, 'top')).toEqual([1, 2, 3]);
+    expect(await rows(page, 'bottom')).toEqual([0, 4]);
+
+    await pickLayout(page, '2 top, 2 bottom, 1 side');
+    expect(await rows(page, 'top')).toEqual([1, 2]);
+    expect(await rows(page, 'bottom')).toEqual([0, 4]);
+    expect(await side(page)).toEqual([3]);
+    const [rowsBox, sideBox] = await Promise.all([page.locator('.table-rows').boundingBox(), page.locator('.table-side').boundingBox()]);
+    expect(sideBox!.x).toBeGreaterThanOrEqual(rowsBox!.x + rowsBox!.width - 1);
+  });
+
+  test('switching layouts keeps every player\'s life, and the choice survives a reload', async ({ page }) => {
+    await start(page, { players: 5 });
+    await plus(page, 'Player 2').click();
+    await pickLayout(page, '2 top, 2 bottom, 1 side');
+    await expect(life(page, 1)).toHaveText('41');
+    for (const seat of [0, 2, 3, 4]) await expect(life(page, seat)).toHaveText('40');
+    await page.reload();
+    expect(await side(page)).toEqual([3]);
+    await expect(life(page, 1)).toHaveText('41');
+    await expect(page.getByRole('button', { name: 'Game menu' })).toBeVisible();
+  });
+
+  test('a layout switch does not replay a dead player\'s burst', async ({ page }) => {
+    await start(page, { players: 5, custom: '1' });
+    await minus(page, 'Player 2').click();
+    await expect(tile(page, 1)).toHaveAttribute('data-dead', 'true');
+    await expect(tile(page, 1)).not.toHaveAttribute('data-dying', 'true', { timeout: 5000 });
+    await pickLayout(page, '3 top, 2 bottom');
+    await expect(tile(page, 1)).toHaveAttribute('data-dead', 'true');
+    await expect(tile(page, 1)).not.toHaveAttribute('data-dying', 'true');
+  });
+
+  test('the Layout row is only there with five players', async ({ page }) => {
+    await start(page, { players: 4 });
+    const dlg = await arrange(page);
+    await expect(dlg.getByRole('group', { name: 'Layout' })).toHaveCount(0);
+  });
 });
