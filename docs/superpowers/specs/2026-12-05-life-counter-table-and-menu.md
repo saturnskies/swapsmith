@@ -20,7 +20,7 @@ Playing on a phone: notifications must stay visible, the table should match how 
    - 3 top, 2 bottom
    - 2 top, 2 bottom, 1 on a short side (sideways)
 5. **Game menu → 5 items**: Undo · Who goes first · New game (absorbs Reset; Defaults becomes a "Save as default" switch in the sheet) · Players (Edit names & colors, Profiles, Arrange seats) · Leave game. Close = tap outside or a small ✕.
-6. **1 player = portrait, top half only.** The life tile fills the top half; the bottom half is a panel with the counters that already exist: Poison, and Commander damage taken from opponents, 3 by default (each with an optional Partner counter). Press and hold the Commander damage heading and a − and + appear to change the number of opponents from 1 to 7; removing the last opponent discards its damage and its undo entries. The count is saved with the game. A 1-player game means the counter is used for one person's own game at a real table, not playing alone, so the opponents are not seats in the app. Shown for a single player only. No new counter kinds (Energy, Experience, Storm, Monarch, Initiative, Day/Night, Tokens) in this round.
+6. **1 player = portrait, top half only.** The life tile fills the top half; the bottom half is a panel with the counters that already exist: Poison, and Commander damage taken from opponents, 3 by default. Press and hold the Commander damage heading and a − and + appear to change the number of opponents from 1 to 7; removing the last opponent discards its damage and its undo entries. The count is saved with the game. A 1-player game means the counter is used for one person's own game at a real table, not playing alone, so the opponents are not seats in the app. Shown for a single player only. No new counter kinds (Energy, Experience, Storm, Monarch, Initiative, Day/Night, Tokens) in this round.
 7. **Life presets**: 20, 30, 40, **60**, Custom.
 8. **Brighter art**: full-art mask `SCRIM_ALPHA` 0.4 → ~0.2; edge glow and hub glow about half the blur and strength. The text bands stay so white text keeps 4.5:1 (`TEXT_SCRIM_TOTAL` contrast tests stay green; adjust the bands only if a test fails).
 
@@ -40,7 +40,7 @@ No new counter kinds, no tablet mode (a later update: a larger-screen layout wit
 
 ## Left to the builder (my calls)
 
-- A 1-player game has no opponent seats, so the panel's commander damage rows are "Opponent 1–7" (3 shown by default, each with a revealable Partner counter) kept as virtual seats in the same `cmdr` map (keys `${seat}:${slot}`); the builder picks the storage detail and keeps undo working. Mockup: 1 player, top-half tile over a counters panel.
+- A 1-player game has no opponent seats, so the panel's commander damage rows are "Opponent 1–7" (3 shown by default; one counter per opponent, no partner counters) kept as virtual seats in the same `cmdr` map (keys `${seat}:${slot}`); the builder picks the storage detail and keeps undo working. Mockup: 1 player, top-half tile over a counters panel.
 - Exact glow and scrim numbers: tune in screenshots, keep text contrast.
 - Layout names/labels, and where the short-side seat sits in the third 5-player layout.
 - The `corner` Menu button and hub cut-out geometry adapt to each layout.
