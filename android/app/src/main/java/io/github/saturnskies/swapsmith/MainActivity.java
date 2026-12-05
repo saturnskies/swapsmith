@@ -17,11 +17,15 @@ public class MainActivity extends BridgeActivity {
             attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(attrs);
         }
-        // The page asks for landscape while the Life Counter shows (either landscape side, following the sensor) and lets go elsewhere.
+        // The page asks for portrait or landscape (either side, following the sensor) while the Life Counter shows, by its player count, and for free rotation elsewhere.
         getBridge().getWebView().addJavascriptInterface(new Object() {
             @JavascriptInterface
-            public void setLandscape(final boolean on) {
-                runOnUiThread(() -> setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
+            public void setOrientation(final String orientation) {
+                final int requested;
+                if ("portrait".equals(orientation)) requested = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT;
+                else if ("landscape".equals(orientation)) requested = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+                else requested = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+                runOnUiThread(() -> setRequestedOrientation(requested));
             }
         }, "SwapsmithNative");
     }
