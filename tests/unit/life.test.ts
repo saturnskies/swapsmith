@@ -4,6 +4,7 @@ import {
   DEFAULT_PLAYERS,
   HISTORY_LIMIT,
   LIFE_KEY,
+  LIFE_PRESETS,
   PALETTE,
   POISON_LETHAL,
   applyChange,
@@ -51,6 +52,12 @@ function fakeStorage(initial: Record<string, string> = {}, opts: { failGet?: boo
     },
   } as unknown as Storage & { data: Record<string, string> };
 }
+
+describe('LIFE_PRESETS', () => {
+  it('offers 20, 30, 40 and 60', () => {
+    expect([...LIFE_PRESETS]).toEqual([20, 30, 40, 60]);
+  });
+});
 
 describe('seating', () => {
   it.each([
