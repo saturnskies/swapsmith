@@ -25,6 +25,8 @@ import {
   setColor,
   setFirst,
   setLayout,
+  setOpponents,
+  soloOpponents,
   swapSeats,
   swapSetupSeats,
   setName,
@@ -47,6 +49,7 @@ import { h, icon } from './dom';
 import { buzz } from './native';
 import { openProfilePicker } from './profilePicker';
 import { openSeatPicker } from './seatPicker';
+import { createSoloPanel } from './soloPanel';
 
 /** A press this long (ms) counts as a hold: ±10 instead of ±1. */
 const HOLD_MS = 500;
@@ -611,7 +614,12 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
         t.el.dataset.art = 'true';
       })();
     };
-    const updateAll = () => seats.forEach(updateTile);
+    /** The 1-player panel, when there is one; it redraws with every change made from outside it. */
+    let solo: { el: HTMLElement; redraw(): void } | null = null;
+    const updateAll = () => {
+      seats.forEach(updateTile);
+      solo?.redraw();
+    };
 
     /** One change by one player, saved, with that player's tile redrawn. Returns the counter's new value. */
     const adjust = (seat: number, target: Target, delta: number) => {
@@ -620,6 +628,22 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
       updateTile(seat);
       persist();
       return counter(store.game, seat, target);
+    };
+
+    /** One counter row for a seat: its name, − and + buttons and a flag at the lethal value. Shared by the counters sheet and the 1-player panel. */
+    const counterRow = (seat: number, label: string, target: Target, lethalAt: number) => {
+      const value = h('output', { class: 'counter-value' }, String(counter(store.game!, seat, target)));
+      const flag = h('span', { class: 'lethal' });
+      const el = h('div', { class: 'counter-row', role: 'group', 'aria-label': label }, h('span', { class: 'counter-label' }, label, flag));
+      const refresh = (v: number) => {
+        value.textContent = String(v);
+        flag.textContent = v >= lethalAt ? 'Lethal' : '';
+        el.dataset.warn = String(v >= lethalAt);
+      };
+      const btn = (delta: 1 | -1) => holdButton({ text: delta < 0 ? '−' : '+', aria: `${label}: ${delta < 0 ? 'remove' : 'add'} 1`, delta, cls: 'counter-btn', onChange: (n) => refresh(adjust(seat, target, n)) });
+      el.append(btn(-1), value, btn(1));
+      refresh(counter(store.game!, seat, target));
+      return el;
     };
 
     const tile = (seat: number, flipped: boolean) => {
@@ -643,7 +667,7 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
         h(
           'div',
           { class: 'tile-inner' },
-          h('div', { class: 'tile-head' }, nameEl, counters),
+          h('div', { class: 'tile-head' }, nameEl, seats.length > 1 ? counters : null),
           h('div', { class: 'tile-mid' }, life, badges, warn),
           h('div', { class: 'tile-buttons' }, minus, plus),
         ),
@@ -656,20 +680,7 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
     function openSheet(seat: number) {
       const g = store.game!;
       const me = g.players[seat];
-      const row = (label: string, target: Target, lethalAt: number) => {
-        const value = h('output', { class: 'counter-value' }, String(counter(store.game!, seat, target)));
-        const flag = h('span', { class: 'lethal' });
-        const el = h('div', { class: 'counter-row', role: 'group', 'aria-label': label }, h('span', { class: 'counter-label' }, label, flag));
-        const refresh = (v: number) => {
-          value.textContent = String(v);
-          flag.textContent = v >= lethalAt ? 'Lethal' : '';
-          el.dataset.warn = String(v >= lethalAt);
-        };
-        const btn = (delta: 1 | -1) => holdButton({ text: delta < 0 ? '−' : '+', aria: `${label}: ${delta < 0 ? 'remove' : 'add'} 1`, delta, cls: 'counter-btn', onChange: (n) => refresh(adjust(seat, target, n)) });
-        el.append(btn(-1), value, btn(1));
-        refresh(counter(store.game!, seat, target));
-        return el;
-      };
+      const row = (label: string, target: Target, lethalAt: number) => counterRow(seat, label, target, lethalAt);
       const partner = h('input', { type: 'checkbox' }) as HTMLInputElement;
       partner.checked = me.partners;
       partner.addEventListener('change', () => {
@@ -1196,6 +1207,22 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
       menu.showModal();
     });
 
+    if (seats.length === 1) {
+      solo = createSoloPanel({
+        opponents: () => soloOpponents(store.game!),
+        setOpponents: (n) => {
+          if (me !== drawId || !store.game) return;
+          const next = setOpponents(store.game, n);
+          if (next === store.game) return;
+          clearToast();
+          store.game = next;
+          updateAll();
+          refreshUndo();
+          persist();
+        },
+        row: (label, target, lethalAt) => counterRow(0, label, target, lethalAt),
+      });
+    }
     const tiles = new Map(seats.map((s) => [s, tile(s, false)]));
     const topRow = h('div', { class: 'table-row top' });
     const bottomRow = h('div', { class: 'table-row bottom' });
@@ -1216,7 +1243,7 @@ export function createLife(storage: Storage | null, client: ScryfallClient, artS
     placeTiles();
 
     view.replaceChildren(
-      h('section', { class: 'table', 'data-players': String(seats.length), 'aria-label': 'Life totals' }, h('div', { class: 'table-rows' }, top.length ? topRow : null, bottomRow), sideCol, open, toast, menu, playersSheet),
+      h('section', { class: 'table', 'data-players': String(seats.length), 'aria-label': 'Life totals' }, h('div', { class: 'table-rows' }, top.length ? topRow : null, bottomRow, solo?.el ?? null), sideCol, open, toast, menu, playersSheet),
     );
     /**
      * Cuts a rounded hole in each tile around the center Menu button, one gap (the 6px between tiles) wider than the button on every side,
