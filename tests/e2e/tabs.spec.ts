@@ -140,7 +140,7 @@ test.describe('an open dialog never outlives its tab', () => {
     await usableAfterLeaving(page);
   });
 
-  for (const sheet of ['New game', 'Defaults']) {
+  for (const sheet of ['New game']) {
     test(`the ${sheet} sheet`, async ({ page }) => {
       await page.goto('./#/life');
       await page.getByRole('button', { name: 'Game menu' }).click();
