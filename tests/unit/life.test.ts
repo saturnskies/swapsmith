@@ -8,6 +8,8 @@ import {
   PALETTE,
   POISON_LETHAL,
   applyChange,
+  setLayout,
+  orientationFor,
   changeLife,
   contrastWithWhite,
   counter,
@@ -68,14 +70,86 @@ describe('seating', () => {
     [5, [1, 2], [0, 4, 3]],
     [6, [1, 2, 3], [0, 5, 4]],
   ])('%i players: top %j, bottom %j (left to right, turn order clockwise from the bottom left)', (n, top, bottom) => {
-    expect(seating(n)).toEqual({ top, bottom });
+    expect(seating(n)).toEqual({ top, bottom, side: [] });
   });
 
-  it('seats every player exactly once', () => {
+  it.each([
+    ['top2', [1, 2], [0, 4, 3], []],
+    ['top3', [1, 2, 3], [0, 4], []],
+    ['side', [1, 2], [0, 4], [3]],
+  ] as const)('5 players, layout %s: top %j, bottom %j, side %j', (layout, top, bottom, side) => {
+    expect(seating(5, layout)).toEqual({ top, bottom, side });
+  });
+
+  it('ignores the 5-player layout for other counts', () => {
+    for (const n of [1, 2, 3, 4, 6]) expect(seating(n, 'side')).toEqual(seating(n));
+  });
+
+  it('seats every player exactly once, in every layout', () => {
     for (let n = 1; n <= 6; n++) {
-      const { top, bottom } = seating(n);
-      expect([...top, ...bottom].sort()).toEqual(Array.from({ length: n }, (_, i) => i));
+      for (const layout of [undefined, 'top2', 'top3', 'side'] as const) {
+        const { top, bottom, side } = seating(n, layout);
+        expect([...top, ...bottom, ...side].sort()).toEqual(Array.from({ length: n }, (_, i) => i));
+      }
     }
+  });
+});
+
+describe('orientationFor', () => {
+  it.each([
+    [1, 'portrait'],
+    [2, 'portrait'],
+    [3, 'landscape'],
+    [4, 'landscape'],
+    [5, 'landscape'],
+    [6, 'landscape'],
+  ] as const)('%i players: %s', (n, o) => {
+    expect(orientationFor(n)).toBe(o);
+  });
+});
+
+describe('5-player layout', () => {
+  const five = () => newGame({ ...defaultSetup(), players: 5 });
+
+  it('setLayout sets it, and returns the same game when unchanged', () => {
+    const g = setLayout(five(), 'top3');
+    expect(g.layout).toBe('top3');
+    expect(setLayout(g, 'top3')).toBe(g);
+  });
+
+  it('setLayout leaves a game that is not 5 players alone', () => {
+    const g = newGame({ ...defaultSetup(), players: 4 });
+    expect(setLayout(g, 'side')).toBe(g);
+  });
+
+  it('a new game takes the layout from the setup, and reset and swap keep it', () => {
+    const g = newGame({ ...defaultSetup(), players: 5, layout: 'side' });
+    expect(g.layout).toBe('side');
+    expect(resetGame(g).layout).toBe('side');
+    expect(swapSeats(g, 0, 1).layout).toBe('side');
+    expect(swapSetupSeats({ ...defaultSetup(), players: 5, layout: 'side' }, 0, 1).layout).toBe('side');
+  });
+
+  it('survives a save and load, and a save from before the layout existed loads without one', () => {
+    const st = fakeStorage();
+    const store = emptyLife();
+    store.game = setLayout(five(), 'top3');
+    store.setup = { ...store.setup, layout: 'side' };
+    saveLife(st, store);
+    const back = loadLife(st).store;
+    expect(back.game?.layout).toBe('top3');
+    expect(back.setup.layout).toBe('side');
+    const old = fakeStorage({ [LIFE_KEY]: JSON.stringify({ version: 1, game: { startingLife: 40, players: [{ name: 'A', life: 40 }, { name: 'B', life: 40 }] }, setup: { players: 2 } }) });
+    const loaded = loadLife(old).store;
+    expect(loaded.game?.layout).toBeUndefined();
+    expect(loaded.setup.layout).toBeUndefined();
+  });
+
+  it('drops a layout it does not know', () => {
+    const st = fakeStorage({ [LIFE_KEY]: JSON.stringify({ version: 1, game: { startingLife: 40, layout: 'diagonal', players: [{ name: 'A', life: 40 }] }, setup: { layout: 7 } }) });
+    const loaded = loadLife(st).store;
+    expect(loaded.game?.layout).toBeUndefined();
+    expect(loaded.setup.layout).toBeUndefined();
   });
 });
 
