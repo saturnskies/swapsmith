@@ -57,7 +57,7 @@ async function whiteArt(page: Page) {
   await picker.getByRole('button', { name: 'Dungeon Delver, art by Josh Freydkis', exact: true }).click();
   await expect(tile(page, 0)).toHaveAttribute('data-art', 'true');
   await dlg.getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('dialog', { name: 'Game menu' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('dialog', { name: 'Players', exact: true }).getByRole('button', { name: 'Close' }).click();
 }
 
 test.describe('when a seat dies', () => {
