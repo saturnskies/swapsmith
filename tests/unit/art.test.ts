@@ -169,7 +169,7 @@ describe('artQuery', () => {
 
 describe('SCRIM_ALPHA', () => {
   it('is a light scrim, so the art shows', () => {
-    expect(SCRIM_ALPHA).toBeLessThanOrEqual(0.45);
+    expect(SCRIM_ALPHA).toBeLessThanOrEqual(0.25);
     expect(SCRIM_ALPHA).toBeGreaterThan(0);
   });
 

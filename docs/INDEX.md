@@ -45,6 +45,7 @@ Status: **current** = in force or in progress; **draft** = proposed, not approve
 - [2026-11-13-life-counter-slice-2.md](superpowers/plans/2026-11-13-life-counter-slice-2.md) — done, 2026-11-13 — Plan for Life Counter slice 2 — card art on any seat (search by name or artist with colour, type and legendary filters, random, cached offline), full-bleed art tiles that stay readable, and accent colours suggested from the art plus a custom picker; four test-gated tasks
 - [2026-11-14-life-counter-slice-3.md](superpowers/plans/2026-11-14-life-counter-slice-3.md) — done, 2026-11-14 — Plan for Life Counter slice 3 — saved pod profiles (name, card art, accent colour) picked per seat, kept in the Life Counter store and carried in deck backup and restore; three test-gated tasks
 - [2026-11-14-life-counter-slice-4.md](superpowers/plans/2026-11-14-life-counter-slice-4.md) — done, 2026-11-14 — Plan for Life Counter slice 4 — a seat that takes lethal damage (life 0, 10 poison, 21 from one commander) plays a blood splatter that settles into a skull while its art darkens and greys; reversible, reduced-motion safe, no network; two test-gated tasks
+- [2026-12-05-life-counter-table-and-menu.md](superpowers/plans/2026-12-05-life-counter-table-and-menu.md) — done, 2026-12-05 — Implementation plan for the Life Counter table and menu round — 60 preset and brighter art, a 5-item Game menu, 4- and 5-player layouts, status bar and orientation by player count, and the solo portrait panel
 
 ## docs/superpowers/specs/
 
@@ -54,6 +55,7 @@ Status: **current** = in force or in progress; **draft** = proposed, not approve
 - [2026-11-04-tab-bar-life-counter.md](superpowers/specs/2026-11-04-tab-bar-life-counter.md) — current, 2026-11-04 — Tab bar and Life Counter spec — bottom tabs (Decks, Browse, Life Counter) with hash routes and per-tab place, plus an offline 1–6 player life counter with commander damage, poison, undo, wake lock and a saved game
 - [2026-11-06-swap-from-card.md](superpowers/specs/2026-11-06-swap-from-card.md) — current, 2026-11-06 — Swap from a card design — tap a deck card, see similar cards from decks with the same commander that fit the deck's mechanics, with popularity and a plain comparison side by side, and swap in one tap
 - [2026-11-13-life-counter-art.md](superpowers/specs/2026-11-13-life-counter-art.md) — current, 2026-11-14 — Life Counter art revamp spec — opens straight into a saved default 2-player 40-life game, card-art tiles from any Scryfall card (search, filters, random, cached offline), accent colours suggested from the art, pod profiles in deck backup, and a splatter-to-skull death effect
+- [2026-12-05-life-counter-table-and-menu.md](superpowers/specs/2026-12-05-life-counter-table-and-menu.md) — current, 2026-12-05 — Life Counter table and menu spec — status bar stays visible, screen orientation follows player count (1–2 portrait, 3+ landscape), 4 players as an upside-down 2×2, three 5-player layouts chosen in Arrange seats, a 5-item Game menu, a 60 life preset, and brighter art
 
 ## tutorial/
 

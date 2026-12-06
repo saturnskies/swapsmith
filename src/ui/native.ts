@@ -1,4 +1,4 @@
-import { Capacitor, SystemBars } from '@capacitor/core';
+import { Capacitor, SystemBars, SystemBarType } from '@capacitor/core';
 import { backTarget } from '../lib/nav';
 
 /**
@@ -36,15 +36,22 @@ export function buzz(ms = 80): void {
 }
 
 /**
- * Inside the Android app the Life Counter takes the whole screen and stays landscape: the status bar and gesture bar are
- * hidden (a swipe from the edge shows them for a moment), the screen turns to landscape (either side) and stays there, and
- * every other screen gets the bars and free rotation back. Browsers do nothing. It never throws.
+ * Inside the Android app the Life Counter hides the gesture bar (a swipe from the edge shows it for a moment) and leaves the
+ * status bar up, so notifications stay visible; every other screen gets all the bars back. Browsers do nothing. It never throws.
  */
 export function setImmersive(on: boolean): void {
   if (!Capacitor.isNativePlatform()) return;
-  void (on ? SystemBars.hide() : SystemBars.show()).catch(() => undefined);
+  void (on ? SystemBars.hide({ bar: SystemBarType.NavigationBar }) : SystemBars.show()).catch(() => undefined);
+}
+
+/**
+ * Locks the app's screen to portrait or landscape (landscape follows the sensor, either side), or lets it turn freely. The
+ * Life Counter asks for the one its player count wants and every other screen asks for `free`. Browsers do nothing. It never throws.
+ */
+export function setOrientation(o: 'portrait' | 'landscape' | 'free'): void {
+  if (!Capacitor.isNativePlatform()) return;
   try {
-    (window as { SwapsmithNative?: { setLandscape(on: boolean): void } }).SwapsmithNative?.setLandscape(on);
+    (window as { SwapsmithNative?: { setOrientation(o: string): void } }).SwapsmithNative?.setOrientation(o);
   } catch {
     // An app build without the bridge keeps its rotation.
   }

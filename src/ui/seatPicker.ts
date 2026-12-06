@@ -4,7 +4,8 @@
  * `onSwap`; the game changes there, and `players()` is read again to redraw the chips. Names go in with textContent only.
  */
 
-import { PALETTE } from '../lib/life';
+import { PALETTE, seating, type FiveLayout } from '../lib/life';
+import { segmented } from './controls';
 import { h } from './dom';
 
 export interface SeatChip {
@@ -19,12 +20,37 @@ export interface SeatChip {
 const DRAG_START_PX = 6;
 let ids = 0;
 
-export function openSeatPicker(o: { host: HTMLElement; layout: { top: number[]; bottom: number[] }; players(): SeatChip[]; onSwap(a: number, b: number): void; onClose?(): void }): void {
+const FIVE_LABELS: Array<{ id: FiveLayout; label: string }> = [
+  { id: 'top2', label: '2 top, 3 bottom' },
+  { id: 'top3', label: '3 top, 2 bottom' },
+  { id: 'side', label: '2 top, 2 bottom, 1 side' },
+];
+
+/**
+ * `layout()` is read again on every redraw (a five-player table can change layout while the dialog is open); `five`, when
+ * given, adds the Layout row that picks it.
+ */
+export function openSeatPicker(o: {
+  host: HTMLElement;
+  layout(): ReturnType<typeof seating>;
+  five?: { current(): FiveLayout; set(layout: FiveLayout): void };
+  players(): SeatChip[];
+  onSwap(a: number, b: number): void;
+  onClose?(): void;
+}): void {
   const n = ++ids;
   const status = h('p', { class: 'small muted seat-status', role: 'status' }, 'Drag a player onto another seat, or tap one and then another.');
-  const grid = h('div', { class: 'seat-grid', 'data-rows': String(o.layout.top.length ? 2 : 1) });
+  const grid = h('div', { class: 'seat-grid' });
+  const layoutRow = o.five
+    ? segmented<FiveLayout>('Layout', FIVE_LABELS, o.five.current(), (id) => {
+        o.five!.set(id);
+        selected = null;
+        draw();
+        status.textContent = 'Layout changed.';
+      })
+    : null;
   const close = h('button', { type: 'button', class: 'button' }, 'Close');
-  const dlg = h('dialog', { class: 'picker sheet seat-picker', 'aria-labelledby': `seat-h-${n}` }, h('h2', { id: `seat-h-${n}` }, 'Arrange seats'), status, grid, h('div', { class: 'actions' }, close));
+  const dlg = h('dialog', { class: 'picker sheet seat-picker', 'aria-labelledby': `seat-h-${n}` }, h('h2', { id: `seat-h-${n}` }, 'Arrange seats'), status, o.five ? layoutRow : null, grid, h('div', { class: 'actions' }, close));
   let selected: number | null = null;
   let justDragged = false;
 
@@ -107,7 +133,11 @@ export function openSeatPicker(o: { host: HTMLElement; layout: { top: number[]; 
   const draw = () => {
     const players = o.players();
     const row = (seats: number[], cls: string) => h('div', { class: `seat-row ${cls}` }, ...seats.map((s) => h('div', { class: 'seat-slot', 'data-seat': s }, chip(s, players[s]))));
-    grid.replaceChildren(...(o.layout.top.length ? [row(o.layout.top, 'top')] : []), row(o.layout.bottom, 'bottom'));
+    const seated = o.layout();
+    grid.replaceChildren(
+      h('div', { class: 'seat-rows' }, ...(seated.top.length ? [row(seated.top, 'top')] : []), row(seated.bottom, 'bottom')),
+      ...(seated.side.length ? [h('div', { class: 'seat-side' }, row(seated.side, 'side'))] : []),
+    );
   };
 
   close.addEventListener('click', () => dlg.close());

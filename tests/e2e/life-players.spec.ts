@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { life, start } from './life-helpers';
+import { life, playersMenu, resetTotals, start } from './life-helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://api.scryfall.com/**', (route) => route.abort());
@@ -18,13 +18,13 @@ const leave = async (page: Page) => {
 };
 /** Opens Menu → Edit names & colors; the names and colors are set here now, not before the game. */
 const editPlayers = async (page: Page) => {
-  await (await menu(page)).getByRole('button', { name: 'Edit names & colors' }).click();
+  await (await playersMenu(page)).getByRole('button', { name: 'Edit names & colors' }).click();
   return page.getByRole('dialog', { name: 'Edit players' });
 };
 /** The edit dialog opens over the menu, so closing it leaves the menu to close too. */
 const closeEditing = async (page: Page) => {
   await page.getByRole('dialog', { name: 'Edit players' }).getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('dialog', { name: 'Game menu' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('dialog', { name: 'Players', exact: true }).getByRole('button', { name: 'Close' }).click();
 };
 const newGame = async (page: Page) => {
   await (await menu(page)).getByRole('button', { name: 'New game' }).click();
@@ -87,8 +87,8 @@ test.describe('names and colors', () => {
 
   test('can be edited during the game, and everything that shows a name follows', async ({ page }) => {
     await start(page, { players: 3 });
-    const dlg = await menu(page);
-    await dlg.getByRole('button', { name: 'Edit names & colors' }).click();
+    const sheet = await playersMenu(page);
+    await sheet.getByRole('button', { name: 'Edit names & colors' }).click();
     const edit = page.getByRole('dialog', { name: 'Edit players' });
     await edit.getByLabel('Name for player 2').fill('Blake');
     await edit.getByRole('group', { name: 'Color for player 3' }).getByRole('button', { name: 'Purple', exact: true }).click();
@@ -102,7 +102,7 @@ test.describe('names and colors', () => {
     await expect(tile(page, 1).locator('.tile-name')).toHaveText('Player 2');
     await edit.getByLabel('Name for player 2').fill('Blake');
     await edit.getByRole('button', { name: 'Close' }).click();
-    await dlg.getByRole('button', { name: 'Close' }).click();
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
     await page.reload();
     await expect(tile(page, 1).locator('.tile-name')).toHaveText('Blake');
     expect(await bg(page, 2)).toBe('rgb(107, 63, 160)');
@@ -123,7 +123,7 @@ test.describe('roll for first player', () => {
     await fixRandom(page, 2);
     await start(page, { players: 3 });
     await expect(page.locator('.tile[data-first="true"]')).toHaveCount(0);
-    await (await menu(page)).getByRole('button', { name: 'Roll for first player' }).click();
+    await (await menu(page)).getByRole('button', { name: 'Who goes first' }).click();
     await expect(tile(page, 2)).toHaveAttribute('data-first', 'true');
     await expect(tile(page, 2).locator('.tile-badges')).toContainText('Goes first');
     await expect(page.locator('.tile[data-first="true"]')).toHaveCount(1);
@@ -135,18 +135,17 @@ test.describe('roll for first player', () => {
   test('rolls again for a different player, and a reset clears the mark', async ({ page }) => {
     await fixRandom(page, 0);
     await start(page, { players: 3 });
-    await (await menu(page)).getByRole('button', { name: 'Roll for first player' }).click();
+    await (await menu(page)).getByRole('button', { name: 'Who goes first' }).click();
     await expect(tile(page, 0)).toHaveAttribute('data-first', 'true');
 
-    const dlg = await menu(page);
-    await dlg.getByRole('button', { name: 'Reset life totals' }).click();
+    await resetTotals(page);
     await expect(page.locator('.tile[data-first="true"]')).toHaveCount(0);
   });
 
   test('shows the roll moving between tiles, unless reduced motion is asked for', async ({ page }) => {
     await fixRandom(page, 1);
     await start(page, { players: 3 });
-    await (await menu(page)).getByRole('button', { name: 'Roll for first player' }).click();
+    await (await menu(page)).getByRole('button', { name: 'Who goes first' }).click();
     await expect(page.locator('.tile.rolling')).toHaveCount(1);
     await expect(tile(page, 1)).toHaveAttribute('data-first', 'true');
     await expect(page.locator('.tile.rolling')).toHaveCount(0);
@@ -155,7 +154,7 @@ test.describe('roll for first player', () => {
   test('the menu stays shut while the roll runs, so nothing can reset or undo mid-roll', async ({ page }) => {
     await fixRandom(page, 5);
     await start(page, { players: 6 });
-    await (await menu(page)).getByRole('button', { name: 'Roll for first player' }).click();
+    await (await menu(page)).getByRole('button', { name: 'Who goes first' }).click();
     await expect(page.getByRole('button', { name: 'Game menu' })).toBeDisabled();
     await expect(tile(page, 5)).toHaveAttribute('data-first', 'true');
     await expect(page.getByRole('button', { name: 'Game menu' })).toBeEnabled();
@@ -164,7 +163,7 @@ test.describe('roll for first player', () => {
   test('a roll still running when you visit another tab finishes once: one player marked and saved, none doubled on return', async ({ page }) => {
     await fixRandom(page, 5);
     await start(page, { players: 6 });
-    await (await menu(page)).getByRole('button', { name: 'Roll for first player' }).click();
+    await (await menu(page)).getByRole('button', { name: 'Who goes first' }).click();
     await expect(page.locator('.tile.rolling')).toHaveCount(1);
     await page.evaluate(() => (location.hash = '#/'));
     await page.waitForTimeout(2600);
@@ -186,7 +185,7 @@ test.describe('roll for first player', () => {
         if (document.querySelector('.tile.rolling')) (window as unknown as { seen: number }).seen++;
       }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
     });
-    await (await menu(page)).getByRole('button', { name: 'Roll for first player' }).click();
+    await (await menu(page)).getByRole('button', { name: 'Who goes first' }).click();
     await expect(tile(page, 1)).toHaveAttribute('data-first', 'true', { timeout: 400 });
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => (window as unknown as { seen: number }).seen)).toBe(0);
@@ -194,7 +193,7 @@ test.describe('roll for first player', () => {
 
   test('with one player there is nothing to roll, and they go first at once', async ({ page }) => {
     await start(page, { players: 1 });
-    await (await menu(page)).getByRole('button', { name: 'Roll for first player' }).click();
+    await (await menu(page)).getByRole('button', { name: 'Who goes first' }).click();
     await expect(tile(page, 0)).toHaveAttribute('data-first', 'true', { timeout: 400 });
   });
 });

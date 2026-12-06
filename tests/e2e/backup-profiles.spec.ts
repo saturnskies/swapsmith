@@ -17,8 +17,8 @@ async function saveProfile(page: Page, name: string) {
   await page.getByRole('button', { name: 'Save as profile for player 1', exact: true }).click();
   await expect(page.locator('.player-row').first().locator('.profile-note')).toHaveText(`Saved ${name} as a profile.`);
   await page.getByRole('dialog', { name: 'Edit players' }).getByRole('button', { name: 'Close', exact: true }).click();
-  // The Game menu it was opened from is still open underneath.
-  await page.getByRole('dialog', { name: 'Game menu' }).getByRole('button', { name: 'Close', exact: true }).click();
+  // The Players sheet it was opened from is still open underneath.
+  await page.getByRole('dialog', { name: 'Players', exact: true }).getByRole('button', { name: 'Close', exact: true }).click();
 }
 /** The profile names offered by Use profile for seat 2 in the Life Counter. */
 async function savedNames(page: Page) {

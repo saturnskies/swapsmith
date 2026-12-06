@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mockArt, type ArtMock } from './helpers';
-import { artId, cachedRows, editPlayers, menu, start, tile, writeRows } from './life-helpers';
+import { artId, cachedRows, editPlayers, menu, playersMenu, start, tile, writeRows } from './life-helpers';
 
 let art: ArtMock;
 test.beforeEach(async ({ page }) => {
@@ -51,8 +51,8 @@ async function useProfile(page: Page, seat: number, name: string) {
 async function openProfiles(page: Page) {
   const edit = page.getByRole('dialog', { name: 'Edit players' });
   if (await edit.isVisible()) await edit.getByRole('button', { name: 'Close', exact: true }).click();
-  const m = page.getByRole('dialog', { name: 'Game menu' });
-  if (!(await m.isVisible())) await menu(page);
+  const sheet = page.getByRole('dialog', { name: 'Players', exact: true });
+  const m = (await sheet.isVisible()) ? sheet : await playersMenu(page);
   await m.getByRole('button', { name: 'Profiles', exact: true }).click();
   const dlg = page.getByRole('dialog', { name: 'Profiles' });
   await expect(dlg).toBeVisible();
@@ -162,7 +162,7 @@ test.describe('save and use', () => {
     await editPlayers(page);
     await nameBox(page, 1).fill('Thirteenth');
     await saveBtn(page, 1).click();
-    await expect(profileNote(page, 1)).toHaveText('You already have 12 saved players. Delete one in the game menu under Profiles first.');
+    await expect(profileNote(page, 1)).toHaveText('You already have 12 saved players. Delete one in Menu, Players, Profiles first.');
     const list = await stored(page);
     expect(list).toHaveLength(12);
     expect(list.map((p) => p.name)).not.toContain('Thirteenth');
@@ -306,7 +306,8 @@ test.describe('save and use', () => {
     await useBtn(page, 2).click();
     await picker(page, 2).getByRole('button', { name: 'Edgar', exact: true }).click();
     await page.getByRole('dialog', { name: 'Edit players' }).getByRole('button', { name: 'Close', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Game menu' }).getByRole('button', { name: 'New game' }).click();
+    await page.getByRole('dialog', { name: 'Players', exact: true }).getByRole('button', { name: 'Close', exact: true }).click();
+    await (await menu(page)).getByRole('button', { name: 'New game' }).click();
     await page.getByRole('dialog', { name: 'New game' }).getByRole('button', { name: 'Start' }).click();
     await page.getByRole('button', { name: 'Replace it' }).click();
     release();
@@ -474,7 +475,7 @@ test.describe('safety and layout', () => {
     expect(over).toBeLessThanOrEqual(0);
     await dlg.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(dlg).toHaveCount(0);
-    await expect(page.getByRole('dialog', { name: 'Game menu' }).getByRole('button', { name: 'Profiles', exact: true })).toBeFocused();
+    await expect(page.getByRole('dialog', { name: 'Players', exact: true }).getByRole('button', { name: 'Profiles', exact: true })).toBeFocused();
   });
 
   test('the Profiles dialog has its sticky Close in view with a full pod of twelve', async ({ page }) => {

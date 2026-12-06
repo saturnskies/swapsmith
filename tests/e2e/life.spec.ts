@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { life, menu, minus, plus, start } from './life-helpers';
+import { life, menu, minus, playersMenu, plus, resetTotals, start } from './life-helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://api.scryfall.com/**', (route) => route.abort());
@@ -7,11 +7,10 @@ test.beforeEach(async ({ page }) => {
 
 const pressed = (page: Page, group: string, name: string) => page.getByRole('group', { name: group }).getByRole('button', { name, exact: true });
 const stored = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('swapsmith:life') ?? 'null'));
-const openSheet = async (page: Page, action: 'New game' | 'Defaults') => {
+const openSheet = async (page: Page, action: 'New game') => {
   await (await menu(page)).getByRole('button', { name: action }).click();
   return page.getByRole('dialog', { name: action });
 };
-const SAVE = 'Save defaults';
 
 /** An empty live region stays in the accessibility tree: a 1px clipped box taken out of the layout, never display:none. */
 const liveBox = (el: Locator) =>
@@ -21,6 +20,12 @@ const liveBox = (el: Locator) =>
     return { text: node.textContent, role: node.getAttribute('role'), display: cs.display, position: cs.position, w: r.width, h: r.height };
   });
 const clippedStatus = { text: '', role: 'status', display: expect.not.stringMatching(/^none$/), position: 'absolute', w: 1, h: 1 };
+
+test('60 is a starting life preset', async ({ page }) => {
+  await start(page, { players: 2, life: 60 });
+  await expect(life(page, 0)).toHaveText('60');
+  await expect(life(page, 1)).toHaveText('60');
+});
 
 test.describe('opening', () => {
   test('a fresh profile opens straight into a 2-player, 40-life game, full screen, with no setup step', async ({ page }) => {
@@ -108,90 +113,128 @@ test.describe('opening', () => {
   });
 });
 
-test.describe('Defaults sheet', () => {
-  test('its empty notice stays in the accessibility tree as a 1px clipped box', async ({ page }) => {
-    await start(page);
-    const dlg = await openSheet(page, 'Defaults');
-    const notice = dlg.locator('.notice');
-    await expect(notice).toHaveCount(1);
-    expect(await liveBox(notice)).toEqual(clippedStatus);
-  });
+test.describe('Save as default', () => {
+  const startFromSheet = async (page: Page, dlg: Locator) => {
+    await dlg.getByRole('button', { name: 'Start' }).click();
+    await page.getByRole('button', { name: 'Replace it' }).click();
+  };
 
-  test('saved players and starting life apply to the next New game and leave the game in progress alone', async ({ page }) => {
+  test('with it checked, Start also saves the players and starting life for the next New game and for opening', async ({ page }) => {
     await start(page);
-    await minus(page, 'Player 1').click();
-    const dlg = await openSheet(page, 'Defaults');
-    await expect(pressed(page, 'Players', '2')).toHaveAttribute('aria-pressed', 'true');
-    await expect(pressed(page, 'Starting life', '40')).toHaveAttribute('aria-pressed', 'true');
+    const dlg = await openSheet(page, 'New game');
+    await expect(dlg.getByLabel('Save as default')).not.toBeChecked();
     await pressed(page, 'Players', '4').click();
     await pressed(page, 'Starting life', '30').click();
-    await dlg.getByRole('button', { name: SAVE }).click();
-    await expect(dlg.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
-    await dlg.getByRole('button', { name: 'Close' }).click();
-
-    await expect(page.locator('.tile')).toHaveCount(2);
-    await expect(life(page, 0)).toHaveText('39');
+    await dlg.getByLabel('Save as default').check();
+    await startFromSheet(page, dlg);
+    await expect(page.locator('.tile')).toHaveCount(4);
+    for (const seat of [0, 1, 2, 3]) await expect(life(page, seat)).toHaveText('30');
     expect((await stored(page)).defaults).toEqual({ players: 4, startingLife: 30 });
 
     await openSheet(page, 'New game');
     await expect(pressed(page, 'Players', '4')).toHaveAttribute('aria-pressed', 'true');
     await expect(pressed(page, 'Starting life', '30')).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('dialog', { name: 'New game' }).getByRole('button', { name: 'Start' }).click();
-    await page.getByRole('button', { name: 'Replace it' }).click();
-    await expect(page.locator('.tile')).toHaveCount(4);
-    for (const seat of [0, 1, 2, 3]) await expect(life(page, seat)).toHaveText('30');
-
-    // The defaults survive a reload.
-    await page.reload();
-    await openSheet(page, 'Defaults');
-    await expect(pressed(page, 'Players', '4')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Save as default')).not.toBeChecked();
   });
 
-  test('the Saved note is there, empty, before saving, and clears when the form changes', async ({ page }) => {
+  test('without it, the defaults stay as they were', async ({ page }) => {
     await start(page);
-    const dlg = await openSheet(page, 'Defaults');
-    const note = page.locator('.saved-note');
-    await expect(note).toHaveCount(1);
-    await expect(note).toHaveText('');
-    await expect(note).toHaveAttribute('role', 'status');
-    await dlg.getByRole('button', { name: SAVE }).click();
-    await expect(note).toHaveText('Saved');
+    const dlg = await openSheet(page, 'New game');
+    await pressed(page, 'Players', '3').click();
+    await startFromSheet(page, dlg);
+    await expect(page.locator('.tile')).toHaveCount(3);
+    expect((await stored(page)).defaults).toEqual({ players: 2, startingLife: 40 });
+  });
+
+  test('keeping the current game saves nothing', async ({ page }) => {
+    await start(page);
+    const dlg = await openSheet(page, 'New game');
     await pressed(page, 'Players', '5').click();
-    await expect(note).toHaveText('');
-  });
-
-  test("Use this game's setup copies the current players and life into the form", async ({ page }) => {
-    await start(page, { players: 3, life: 20 });
-    const dlg = await openSheet(page, 'Defaults');
-    await expect(pressed(page, 'Players', '2')).toHaveAttribute('aria-pressed', 'true');
-    await dlg.getByRole('button', { name: "Use this game's setup" }).click();
-    await expect(pressed(page, 'Players', '3')).toHaveAttribute('aria-pressed', 'true');
-    await expect(pressed(page, 'Starting life', '20')).toHaveAttribute('aria-pressed', 'true');
-    // Copying only fills the form; nothing is saved until Save defaults.
+    await dlg.getByLabel('Save as default').check();
+    await dlg.getByRole('button', { name: 'Start' }).click();
+    await page.getByRole('button', { name: 'Keep current game' }).click();
     expect((await stored(page)).defaults).toEqual({ players: 2, startingLife: 40 });
-    await dlg.getByRole('button', { name: SAVE }).click();
-    expect((await stored(page)).defaults).toEqual({ players: 3, startingLife: 20 });
   });
 
-  test("Use this game's setup copies a custom starting life into the Custom field", async ({ page }) => {
-    await start(page, { players: 2, custom: '25' });
-    const dlg = await openSheet(page, 'Defaults');
-    await dlg.getByRole('button', { name: "Use this game's setup" }).click();
-    await expect(pressed(page, 'Starting life', 'Custom')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByLabel('Custom starting life')).toHaveValue('25');
-    await expect(dlg.getByRole('button', { name: SAVE })).toBeEnabled();
-  });
-
-  test('submitting the form while it is invalid saves nothing', async ({ page }) => {
+  test('a 60-life default survives a reload', async ({ page }) => {
     await start(page);
-    const dlg = await openSheet(page, 'Defaults');
-    await pressed(page, 'Starting life', 'Custom').click();
-    await page.getByLabel('Custom starting life').fill('0');
-    await expect(dlg.getByRole('button', { name: SAVE })).toBeDisabled();
-    await dlg.locator('form').evaluate((f) => (f as HTMLFormElement).requestSubmit());
-    await page.waitForTimeout(200);
-    expect((await stored(page)).defaults).toEqual({ players: 2, startingLife: 40 });
-    await expect(page.locator('.saved-note')).toHaveText('');
+    const dlg = await openSheet(page, 'New game');
+    await pressed(page, 'Starting life', '60').click();
+    await dlg.getByLabel('Save as default').check();
+    await startFromSheet(page, dlg);
+    expect((await stored(page)).defaults).toEqual({ players: 2, startingLife: 60 });
+    await page.reload();
+    await openSheet(page, 'New game');
+    await expect(pressed(page, 'Starting life', '60')).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+test('Save as default with storage blocked still starts the game, and says up front that nothing is kept', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k: string, v: string) {
+      if (k === 'swapsmith:life') throw new Error('full');
+      return set.call(this, k, v);
+    };
+  });
+  await start(page);
+  const dlg = await openSheet(page, 'New game');
+  await expect(dlg.getByText(/won't be saved/)).toBeVisible();
+  await pressed(page, 'Players', '3').click();
+  await dlg.getByLabel('Save as default').check();
+  await dlg.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Replace it' }).click();
+  await expect(page.locator('.tile')).toHaveCount(3);
+  await openSheet(page, 'New game');
+  await expect(pressed(page, 'Players', '3')).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});
+
+test.describe('Game menu', () => {
+  test('has five items and nothing else', async ({ page }) => {
+    await start(page);
+    const m = await menu(page);
+    await expect(m.getByRole('button')).toHaveText(['✕', 'Undo', 'Who goes first', 'New game', 'Players']);
+    await expect(m.getByRole('link')).toHaveText(['Leave game']);
+  });
+
+  test('the Players sheet holds Edit names & colors, Profiles and Arrange seats (two or more players)', async ({ page }) => {
+    await start(page);
+    const sheet = await playersMenu(page);
+    await expect(sheet.getByRole('button')).toHaveText(['Edit names & colors', 'Profiles', 'Arrange seats', 'Close']);
+    await page.keyboard.press('Escape');
+    await start(page, { players: 1 });
+    const solo = await playersMenu(page);
+    await expect(solo.getByRole('button')).toHaveText(['Edit names & colors', 'Profiles', 'Close']);
+  });
+
+  test('closes from its ✕ and from a tap outside it, but not from a tap inside it', async ({ page }) => {
+    await start(page);
+    let m = await menu(page);
+    await m.getByRole('heading', { name: 'Game menu' }).click();
+    await expect(m).toBeVisible();
+    await m.getByRole('button', { name: 'Close menu' }).click();
+    await expect(m).toBeHidden();
+    m = await menu(page);
+    await page.mouse.click(2, 2);
+    await expect(m).toBeHidden();
+    const sheet = await playersMenu(page);
+    await page.mouse.click(2, 2);
+    await expect(sheet).toBeHidden();
+  });
+
+  test('Reset life totals lives in the New game sheet: same players, full life, a toast with Undo', async ({ page }) => {
+    await start(page, { players: 3 });
+    await minus(page, 'Player 2').click();
+    await expect(life(page, 1)).toHaveText('39');
+    await resetTotals(page);
+    await expect(life(page, 1)).toHaveText('40');
+    await expect(page.locator('.tile')).toHaveCount(3);
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await page.locator('.life-toast').getByRole('button', { name: 'Undo' }).click();
+    await expect(life(page, 1)).toHaveText('39');
   });
 });
 
@@ -283,20 +326,15 @@ test.describe('New game sheet', () => {
       a.click();
     });
     await expect(page.locator('dialog[aria-labelledby="newgame-h"]')).toHaveCount(1);
-    await page.evaluate(() => {
-      const d = [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find((b) => b.textContent === 'Defaults')!;
-      d.click();
-    });
-    await expect(page.locator('dialog[aria-labelledby="defaults-h"]')).toHaveCount(0);
     await expect(page.locator('dialog[open]')).toHaveCount(1);
   });
 });
 
-for (const sheet of ['New game', 'Defaults'] as const) {
+for (const sheet of ['New game'] as const) {
   test(`${sheet}: a custom starting life takes whole numbers from 1 to 999 only, said to assistive tech too`, async ({ page }) => {
     await start(page);
     const dlg = await openSheet(page, sheet);
-    const go = dlg.getByRole('button', { name: sheet === 'New game' ? 'Start' : SAVE });
+    const go = dlg.getByRole('button', { name: 'Start' });
     await pressed(page, 'Starting life', 'Custom').click();
     const field = page.getByLabel('Custom starting life');
     const hint = dlg.locator('.life-hint');
@@ -403,7 +441,7 @@ test.describe('seating', () => {
       const seats = (row: string) => page.locator(`.table-row.${row} .tile`).evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.player)));
       expect(await seats('top')).toEqual(top);
       expect(await seats('bottom')).toEqual(bottom);
-      // Top-row tiles are turned upside down for the people sitting opposite; bottom-row tiles are upright.
+      // Top-row tiles are turned upside down for the people sitting opposite; bottom-row tiles are upright (four players are a 2×2 of these).
       const flipped = (row: string) =>
         page.locator(`.table-row.${row} .tile-inner`).evaluateAll((els) =>
           els.map((e) => {
@@ -411,19 +449,6 @@ test.describe('seating', () => {
             return m.a < -0.99 && m.d < -0.99;
           }),
         );
-      if (n === 4) {
-        // Four players sit at the sides: the left column is turned a quarter one way, the right column the other.
-        const quarter = (row: string) =>
-          page.locator(`.table-row.${row} .tile-inner`).evaluateAll((els) =>
-            els.map((e) => {
-              const m = new DOMMatrixReadOnly(getComputedStyle(e).transform);
-              return Math.round(Math.atan2(m.b, m.a) * (180 / Math.PI));
-            }),
-          );
-        expect(await quarter('top')).toEqual([90, -90]);
-        expect(await quarter('bottom')).toEqual([90, -90]);
-        return;
-      }
       expect(await flipped('top')).toEqual(top.map(() => true));
       expect(await flipped('bottom')).toEqual(bottom.map(() => false));
     });
@@ -463,10 +488,9 @@ test('blocked or full storage: the default game still works and says it will not
   await expect(life(page, 0)).toHaveText('39');
   await expect(await menu(page).then((d) => d.getByText(/won't be saved/))).toBeVisible();
 
-  // Saving the defaults fails the same way and says so, without throwing.
-  await page.getByRole('dialog', { name: 'Game menu' }).getByRole('button', { name: 'Defaults' }).click();
-  await page.getByRole('dialog', { name: 'Defaults' }).getByRole('button', { name: SAVE }).click();
-  await expect(page.getByRole('dialog', { name: 'Defaults' }).getByText(/won't be saved/)).toBeVisible();
+  // The New game sheet says so too, without throwing.
+  await page.getByRole('dialog', { name: 'Game menu' }).getByRole('button', { name: 'New game' }).click();
+  await expect(page.getByRole('dialog', { name: 'New game' }).getByText(/won't be saved/)).toBeVisible();
 });
 
 test('a damaged saved game is set aside and a default game opens', async ({ page }) => {

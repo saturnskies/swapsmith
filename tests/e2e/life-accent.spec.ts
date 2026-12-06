@@ -48,7 +48,7 @@ async function pickArt(page: Page, seat = 1) {
 const banded = () => (art.image = { body: bandsPng(BANDS), type: 'image/png' });
 const closeAll = async (page: Page) => {
   await edit(page).getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('dialog', { name: 'Game menu' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('dialog', { name: 'Players', exact: true }).getByRole('button', { name: 'Close' }).click();
 };
 const hexes = async (loc: Locator) => (await loc.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''))).map((l) => l.replace('Accent: ', ''));
 const near = (a: string, b: string, tol = 28) => [1, 3, 5].every((i) => Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)) <= tol);

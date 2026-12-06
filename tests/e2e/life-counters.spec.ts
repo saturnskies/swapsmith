@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { life, minus, start } from './life-helpers';
+import { life, minus, playersMenu, resetTotals, start } from './life-helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://api.scryfall.com/**', (route) => route.abort());
@@ -164,11 +164,6 @@ test('counters, partners and the undo history are saved with the game', async ({
 const toast = (page: Page) => page.locator('.life-toast');
 const toastUndo = (page: Page) => toast(page).getByRole('button', { name: 'Undo' });
 const stored = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('swapsmith:life') ?? 'null'));
-const resetTotals = async (page: Page) => {
-  const m = await menu(page);
-  await m.getByRole('button', { name: 'Reset life totals' }).click();
-  return m;
-};
 /** A game with something in every place a reset touches: life, poison, commander damage, a partner flag, who goes first, history. */
 const messyGame = async (page: Page) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -181,7 +176,7 @@ const messyGame = async (page: Page) => {
   await add(dlg, 'Poison').click();
   await add(dlg, "Damage from Player 2's partner").click();
   await closeSheet(dlg);
-  await (await menu(page)).getByRole('button', { name: 'Roll for first player' }).click();
+  await (await menu(page)).getByRole('button', { name: 'Who goes first' }).click();
   await expect(page.locator('.tile[data-first="true"]')).toHaveCount(1);
 };
 
@@ -192,7 +187,7 @@ test('reset life totals needs no confirm: everything goes back at once, the menu
   await add(dlg, 'Poison').click();
   await closeSheet(dlg);
 
-  const m = await resetTotals(page);
+  await resetTotals(page);
   // Right after the press: no dialog of any kind is open, and none was ever in the page.
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect(page.locator('dialog').filter({ hasText: 'Reset all life totals?' })).toHaveCount(0);
@@ -200,7 +195,8 @@ test('reset life totals needs no confirm: everything goes back at once, the menu
   await expect(tile(page, 2).locator('.tile-badges')).not.toContainText('Poison');
   await expect(page.locator('.tile-name').first()).toHaveText(/Player \d/);
   await expect(page.getByRole('button', { name: 'Game menu' })).toBeFocused();
-  await (await menu(page)).getByRole('button', { name: 'Close' }).click();
+  const m = await menu(page);
+  await m.getByRole('button', { name: 'Close menu' }).click();
   await expect(m).toBeHidden();
 });
 
@@ -263,14 +259,13 @@ test('the next change to the game takes the toast away', async ({ page }) => {
   await resetTotals(page);
   await expect(toast(page)).toContainText('Life totals reset');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await (await menu(page)).getByRole('button', { name: 'Roll for first player' }).click();
+  await (await menu(page)).getByRole('button', { name: 'Who goes first' }).click();
   await expect(page.locator('.tile[data-first="true"]')).toHaveCount(1);
   await expect(toast(page)).toHaveText('');
 
   await resetTotals(page);
   await expect(toast(page)).toContainText('Life totals reset');
-  const edit = await menu(page);
-  await edit.getByRole('button', { name: 'Edit names & colors' }).click();
+  await (await playersMenu(page)).getByRole('button', { name: 'Edit names & colors' }).click();
   await page.getByRole('dialog', { name: 'Edit players' }).getByLabel('Name for player 1').fill('Ana');
   await expect(toast(page)).toHaveText('');
 });
@@ -385,18 +380,23 @@ test('a color edit clears the reset toast', async ({ page }) => {
   await threePlayers(page);
   await resetTotals(page);
   await expect(toast(page)).toContainText('Life totals reset');
-  await (await menu(page)).getByRole('button', { name: 'Edit names & colors' }).click();
+  await (await playersMenu(page)).getByRole('button', { name: 'Edit names & colors' }).click();
   const dlg = page.getByRole('dialog', { name: 'Edit players' });
   await dlg.locator('.swatch[aria-pressed="false"]').first().click();
   await expect(toast(page)).toHaveText('');
 });
 
-/** The toast must never cover a life total, a minus/plus button or a Counters button while it is up. */
-for (const players of [1, 2, 4]) {
-  for (const size of [
-    { width: 390, height: 844 },
-    { width: 360, height: 640 },
-  ]) {
+/** The toast must never cover a life total, a minus/plus button or a Counters button while it is up. One and two players are portrait in the app, three or more landscape. */
+for (const players of [1, 2, 3, 4, 5, 6]) {
+  for (const size of players <= 2
+    ? [
+        { width: 390, height: 844 },
+        { width: 360, height: 640 },
+      ]
+    : [
+        { width: 844, height: 390 },
+        { width: 640, height: 360 },
+      ]) {
     test(`the reset toast covers no life total or Counters button: ${players} player(s) at ${size.width}x${size.height}`, async ({ page }) => {
       await page.setViewportSize(size);
       await start(page, { players });
@@ -404,7 +404,7 @@ for (const players of [1, 2, 4]) {
       await expect(toast(page)).toContainText('Life totals reset');
       await page.screenshot({ path: `${process.env.SHOTS ?? '/tmp'}/toast-${players}p-${size.width}x${size.height}.png` });
       const t = (await toast(page).boundingBox())!;
-      const targets = await page.locator('.tile-life, .tile-counters').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { cls: el.className, x: r.x, y: r.y, w: r.width, h: r.height }; }));
+      const targets = await page.locator(players === 1 ? '.tile-life, .solo-panel button' : '.tile-life, .tile-counters').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { cls: el.className, x: r.x, y: r.y, w: r.width, h: r.height }; }));
       expect(targets.length).toBeGreaterThan(0);
       for (const r of targets) {
         const overlap = t.x < r.x + r.w && r.x < t.x + t.width && t.y < r.y + r.h && r.y < t.y + t.height;
@@ -414,13 +414,15 @@ for (const players of [1, 2, 4]) {
   }
 }
 
-test('with one player the Menu button does not cover the Counters button', async ({ page }) => {
+test('with one player the Menu button does not cover the name, the life total or the counters panel', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await start(page, { players: 1 });
   const m = (await page.getByRole('button', { name: 'Game menu' }).boundingBox())!;
-  const c = (await page.locator('.tile-counters').boundingBox())!;
-  const overlap = m.x < c.x + c.width && c.x < m.x + m.width && m.y < c.y + c.height && c.y < m.y + m.height;
-  expect(overlap, `menu ${JSON.stringify(m)} covers ${JSON.stringify(c)}`).toBe(false);
+  for (const sel of ['.tile-name', '.tile-life', '.solo-panel']) {
+    const c = (await page.locator(sel).first().boundingBox())!;
+    const overlap = m.x < c.x + c.width && c.x < m.x + m.width && m.y < c.y + c.height && c.y < m.y + m.height;
+    expect(overlap, `menu ${JSON.stringify(m)} covers ${sel} ${JSON.stringify(c)}`).toBe(false);
+  }
 });
 
 test('the half you press darkens while pressed and the other half stays clear', async ({ page }) => {
@@ -449,8 +451,8 @@ test('the life number is centred on its tile, on every tile and either way up', 
   );
   expect(read).toHaveLength(4);
   for (const r of read) {
-    // Four players sit turned a quarter, so the digits' nudge (0.008em, under 1px, so their ink and not their box is centred) lands sideways.
+    // The digits' nudge (0.008em, under 1px) centres their ink and not their box, so allow a pixel across.
     expect(Math.abs(r.dx)).toBeLessThan(1);
-    expect(Math.abs(r.dy)).toBeLessThan(0.5);
+    expect(Math.abs(r.dy)).toBeLessThan(1);
   }
 });

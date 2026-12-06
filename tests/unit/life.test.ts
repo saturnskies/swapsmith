@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   CMDR_LETHAL,
+  DEFAULT_LIFE,
   DEFAULT_PLAYERS,
   HISTORY_LIMIT,
   LIFE_KEY,
+  LIFE_PRESETS,
   PALETTE,
   POISON_LETHAL,
   applyChange,
+  setLayout,
+  setOpponents,
+  SOLO_OPPONENTS,
+  orientationFor,
   changeLife,
   contrastWithWhite,
   counter,
@@ -52,6 +58,12 @@ function fakeStorage(initial: Record<string, string> = {}, opts: { failGet?: boo
   } as unknown as Storage & { data: Record<string, string> };
 }
 
+describe('LIFE_PRESETS', () => {
+  it('offers 20, 30, 40 and 60', () => {
+    expect([...LIFE_PRESETS]).toEqual([20, 30, 40, 60]);
+  });
+});
+
 describe('seating', () => {
   it.each([
     [1, [], [0]],
@@ -61,14 +73,86 @@ describe('seating', () => {
     [5, [1, 2], [0, 4, 3]],
     [6, [1, 2, 3], [0, 5, 4]],
   ])('%i players: top %j, bottom %j (left to right, turn order clockwise from the bottom left)', (n, top, bottom) => {
-    expect(seating(n)).toEqual({ top, bottom });
+    expect(seating(n)).toEqual({ top, bottom, side: [] });
   });
 
-  it('seats every player exactly once', () => {
+  it.each([
+    ['top2', [1, 2], [0, 4, 3], []],
+    ['top3', [1, 2, 3], [0, 4], []],
+    ['side', [1, 2], [0, 4], [3]],
+  ] as const)('5 players, layout %s: top %j, bottom %j, side %j', (layout, top, bottom, side) => {
+    expect(seating(5, layout)).toEqual({ top, bottom, side });
+  });
+
+  it('ignores the 5-player layout for other counts', () => {
+    for (const n of [1, 2, 3, 4, 6]) expect(seating(n, 'side')).toEqual(seating(n));
+  });
+
+  it('seats every player exactly once, in every layout', () => {
     for (let n = 1; n <= 6; n++) {
-      const { top, bottom } = seating(n);
-      expect([...top, ...bottom].sort()).toEqual(Array.from({ length: n }, (_, i) => i));
+      for (const layout of [undefined, 'top2', 'top3', 'side'] as const) {
+        const { top, bottom, side } = seating(n, layout);
+        expect([...top, ...bottom, ...side].sort()).toEqual(Array.from({ length: n }, (_, i) => i));
+      }
     }
+  });
+});
+
+describe('orientationFor', () => {
+  it.each([
+    [1, 'portrait'],
+    [2, 'portrait'],
+    [3, 'landscape'],
+    [4, 'landscape'],
+    [5, 'landscape'],
+    [6, 'landscape'],
+  ] as const)('%i players: %s', (n, o) => {
+    expect(orientationFor(n)).toBe(o);
+  });
+});
+
+describe('5-player layout', () => {
+  const five = () => newGame({ ...defaultSetup(), players: 5 });
+
+  it('setLayout sets it, and returns the same game when unchanged', () => {
+    const g = setLayout(five(), 'top3');
+    expect(g.layout).toBe('top3');
+    expect(setLayout(g, 'top3')).toBe(g);
+  });
+
+  it('setLayout leaves a game that is not 5 players alone', () => {
+    const g = newGame({ ...defaultSetup(), players: 4 });
+    expect(setLayout(g, 'side')).toBe(g);
+  });
+
+  it('a new game takes the layout from the setup, and reset and swap keep it', () => {
+    const g = newGame({ ...defaultSetup(), players: 5, layout: 'side' });
+    expect(g.layout).toBe('side');
+    expect(resetGame(g).layout).toBe('side');
+    expect(swapSeats(g, 0, 1).layout).toBe('side');
+    expect(swapSetupSeats({ ...defaultSetup(), players: 5, layout: 'side' }, 0, 1).layout).toBe('side');
+  });
+
+  it('survives a save and load, and a save from before the layout existed loads without one', () => {
+    const st = fakeStorage();
+    const store = emptyLife();
+    store.game = setLayout(five(), 'top3');
+    store.setup = { ...store.setup, layout: 'side' };
+    saveLife(st, store);
+    const back = loadLife(st).store;
+    expect(back.game?.layout).toBe('top3');
+    expect(back.setup.layout).toBe('side');
+    const old = fakeStorage({ [LIFE_KEY]: JSON.stringify({ version: 1, game: { startingLife: 40, players: [{ name: 'A', life: 40 }, { name: 'B', life: 40 }] }, setup: { players: 2 } }) });
+    const loaded = loadLife(old).store;
+    expect(loaded.game?.layout).toBeUndefined();
+    expect(loaded.setup.layout).toBeUndefined();
+  });
+
+  it('drops a layout it does not know', () => {
+    const st = fakeStorage({ [LIFE_KEY]: JSON.stringify({ version: 1, game: { startingLife: 40, layout: 'diagonal', players: [{ name: 'A', life: 40 }] }, setup: { layout: 7 } }) });
+    const loaded = loadLife(st).store;
+    expect(loaded.game?.layout).toBeUndefined();
+    expect(loaded.setup.layout).toBeUndefined();
   });
 });
 
@@ -921,5 +1005,94 @@ describe('swapSetupSeats', () => {
     expect(s.names).toEqual(['', 'B', 'A']);
     expect(s.colors).toEqual([-1, -1, 1]);
     expect(s.accents).toEqual([null, null, '#112233']);
+  });
+});
+
+describe('a 1-player game: commander damage from opponents who are not seats', () => {
+  const solo = () => newGame({ ...defaultSetup(), players: 1 });
+  const dmg = (from: number, slot: 0 | 1 = 0) => ({ kind: 'cmdr', from, slot }) as const;
+
+  it('starts with 3 opponents, between 1 and 7', () => {
+    expect(SOLO_OPPONENTS).toEqual({ min: 1, max: 7, default: 3 });
+    const g = solo();
+    expect(applyChange(g, 0, dmg(3), 5).players[0].cmdr).toEqual({ '3:0': 5 });
+    expect(applyChange(g, 0, dmg(4), 5)).toBe(g);
+    expect(applyChange(g, 0, dmg(0), 5)).toBe(g);
+    expect(applyChange(g, 0, dmg(1, 1), 5)).toBe(g);
+  });
+
+  it('undo takes it back, and 21 from one opponent is lethal without touching life', () => {
+    let g = applyChange(solo(), 0, dmg(2), 21);
+    expect(isDead(g, 0)).toBe(true);
+    expect(g.players[0].life).toBe(DEFAULT_LIFE);
+    expect(warnings(g, 0)).toEqual(['Commander damage 21 from an opponent']);
+    g = undo(g);
+    expect(counter(g, 0, dmg(2))).toBe(0);
+    expect(isDead(g, 0)).toBe(false);
+  });
+
+  it('reset clears the damage and keeps the number of opponents', () => {
+    let g = setOpponents(solo(), 5);
+    g = applyChange(g, 0, dmg(5), 7);
+    const r = resetGame(g);
+    expect(r.players[0].cmdr).toEqual({});
+    expect(r.opponents).toBe(5);
+  });
+
+  it('setOpponents clamps to 1–7 and returns the same game when nothing changes or there are 2+ players', () => {
+    const g = solo();
+    expect(setOpponents(g, 7).opponents).toBe(7);
+    expect(setOpponents(g, 8).opponents).toBe(7);
+    expect(setOpponents(g, 0).opponents).toBe(1);
+    expect(setOpponents(g, 3)).toBe(g);
+    const two = newGame({ ...defaultSetup(), players: 2 });
+    expect(setOpponents(two, 5)).toBe(two);
+  });
+
+  it('adding opponents allows damage from them', () => {
+    const g = applyChange(setOpponents(solo(), 7), 0, dmg(7), 4);
+    expect(g.players[0].cmdr).toEqual({ '7:0': 4 });
+  });
+
+  it('removing opponents drops their damage and their undo entries, and undo cannot bring them back', () => {
+    let g = setOpponents(solo(), 7);
+    g = applyChange(g, 0, dmg(6), 21);
+    g = applyChange(g, 0, dmg(2), 3);
+    g = setOpponents(g, 3);
+    expect(g.opponents).toBe(3);
+    expect(g.players[0].cmdr).toEqual({ '2:0': 3 });
+    expect(isDead(g, 0)).toBe(false);
+    expect(g.history.map((c) => c.target)).toEqual([dmg(2)]);
+    expect(undo(undo(g)).players[0].cmdr).toEqual({});
+  });
+
+  it('survives a save and load, and a bad count loads as the default or the limit', () => {
+    const st = fakeStorage();
+    const store = emptyLife();
+    store.game = applyChange(setOpponents(solo(), 6), 0, dmg(6), 7);
+    saveLife(st, store);
+    const back = loadLife(st).store.game!;
+    expect(back.opponents).toBe(6);
+    expect(back.players[0].cmdr).toEqual({ '6:0': 7 });
+    const raw = (opponents: unknown) => fakeStorage({ [LIFE_KEY]: JSON.stringify({ version: 1, game: { startingLife: 40, opponents, players: [{ name: 'A', life: 40, cmdr: { '1:0': 7, '5:1': 2, '6:0': 4 } }] } }) });
+    expect(loadLife(raw(12)).store.game!.opponents).toBe(7);
+    expect(loadLife(raw('x')).store.game!.opponents).toBeUndefined();
+    const g = loadLife(raw(6)).store.game!;
+    expect(g.players[0].cmdr).toEqual({ '1:0': 7, '6:0': 4 }); // a partner key (5:1) is not a thing here
+    expect(loadLife(raw('x')).store.game!.players[0].cmdr).toEqual({ '1:0': 7 }); // 6:0 is beyond the default 3
+  });
+
+  it('keeps undo entries for opponents beyond the first three when the saved count allows them', () => {
+    const game = { startingLife: 40, opponents: 6, players: [{ name: 'A', life: 40, cmdr: { '6:0': 4 } }], history: [{ seat: 0, target: { kind: 'cmdr', from: 6, slot: 0 }, before: 0 }] };
+    const g = loadLife(fakeStorage({ [LIFE_KEY]: JSON.stringify({ version: 1, game }) })).store.game!;
+    expect(g.history).toHaveLength(1);
+    expect(undo(g).players[0].cmdr).toEqual({});
+  });
+
+  it('the same keys on a 2-player game are dropped as before', () => {
+    const st = fakeStorage({ [LIFE_KEY]: JSON.stringify({ version: 1, game: { startingLife: 40, opponents: 6, players: [{ name: 'A', life: 40, cmdr: { '2:0': 7, '1:0': 1 } }, { name: 'B', life: 40 }] } }) });
+    const g = loadLife(st).store.game!;
+    expect(g.players[0].cmdr).toEqual({ '1:0': 1 });
+    expect(g.opponents).toBeUndefined();
   });
 });
